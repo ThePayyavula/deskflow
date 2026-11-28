@@ -41,6 +41,12 @@ QString resolutionText(const QRect &m)
   return DisplayArrangementView::tr("%1 × %2").arg(m.width()).arg(m.height());
 }
 
+QString compactResolutionText(const QRect &m)
+{
+  //: width and height of a display in pixels without spacing, for small displays, e.g. 1512×982
+  return DisplayArrangementView::tr("%1×%2").arg(m.width()).arg(m.height());
+}
+
 } // namespace
 
 DisplayArrangementView::DisplayArrangementView(QWidget *parent) : QWidget(parent)
@@ -210,6 +216,15 @@ void DisplayArrangementView::paintEvent(QPaintEvent *)
     const QColor edge = dark ? fill.lighter(150) : fill.darker(150);
     const auto monitors = computer.canvasMonitors();
 
+    // the largest display carries the computer's name
+    int labelIndex = 0;
+    for (int m = 1; m < monitors.size(); ++m) {
+      const auto area = [](const QRect &rect) { return static_cast<qint64>(rect.width()) * rect.height(); };
+      if (area(monitors[m]) > area(monitors[labelIndex])) {
+        labelIndex = m;
+      }
+    }
+
     for (int m = 0; m < monitors.size(); ++m) {
       // a small gap keeps touching displays visibly separate
       const QRectF r = toView(monitors[m]).adjusted(1.5, 1.5, -1.5, -1.5);
@@ -241,36 +256,70 @@ void DisplayArrangementView::paintEvent(QPaintEvent *)
         painter.restore();
       }
 
-      // labels, dropped when the display is too small to hold them
-      const QRectF textRect = r.adjusted(6, 8, -6, -4);
-      painter.setPen(textColor);
-      QStringList lines;
-      QList<const QFont *> fonts;
-      if (primary) {
-        lines << computer.name;
-        fonts << &nameFont;
+      // labels: the name goes on the computer's largest display where it has the most room; lower priority
+      // lines are shortened, then dropped, rather than cut mid-word when a display is small
+      const QRectF textRect = r.adjusted(4, 8, -4, -4);
+      const int textWidth = static_cast<int>(textRect.width());
+      struct Line
+      {
+        QStringList variants; // longest first
+        const QFont *font;
+        int priority; // higher is dropped first
+      };
+      QList<Line> lines;
+      if (m == labelIndex) {
+        lines.append({{computer.name}, &nameFont, 0});
         if (computer.isServer) {
-          lines << tr("This computer");
-          fonts << &detailFont;
+          lines.append({{tr("This computer"), tr("This PC")}, &detailFont, 2});
         }
       }
-      lines << (computer.hasMonitorInfo ? resolutionText(computer.monitors[m]) : tr("Not connected yet"));
-      fonts << &detailFont;
+      if (computer.hasMonitorInfo) {
+        lines.append(
+            {{resolutionText(computer.monitors[m]), compactResolutionText(computer.monitors[m])}, &detailFont, 1}
+        );
+      } else {
+        lines.append({{tr("Not connected yet"), tr("Not connected"), tr("Offline")}, &detailFont, 1});
+      }
 
-      double needed = 0;
-      for (const auto *f : fonts) {
-        needed += QFontMetrics(*f).height();
+      // pick the longest variant that fits; a detail line with none that fits is dropped
+      QList<QPair<QString, const QFont *>> shown;
+      QList<int> priorities;
+      for (const auto &line : lines) {
+        const QFontMetrics metrics(*line.font);
+        QString chosen;
+        for (const auto &variant : line.variants) {
+          if (metrics.horizontalAdvance(variant) <= textWidth) {
+            chosen = variant;
+            break;
+          }
+        }
+        if (chosen.isEmpty() && line.priority == 0) {
+          chosen = metrics.elidedText(line.variants.first(), Qt::ElideRight, textWidth);
+        }
+        if (!chosen.isEmpty()) {
+          shown.append({chosen, line.font});
+          priorities.append(line.priority);
+        }
       }
-      while (!lines.isEmpty() && needed > textRect.height()) {
-        needed -= QFontMetrics(*fonts.last()).height();
-        lines.removeLast();
-        fonts.removeLast();
+
+      auto heightOf = [&shown] {
+        double total = 0;
+        for (const auto &line : shown) {
+          total += QFontMetrics(*line.second).height();
+        }
+        return total;
+      };
+      while (!shown.isEmpty() && heightOf() > textRect.height()) {
+        const auto worst = std::ranges::max_element(priorities) - priorities.begin();
+        shown.removeAt(worst);
+        priorities.removeAt(worst);
       }
-      double y = textRect.center().y() - needed / 2;
-      for (int l = 0; l < lines.size(); ++l) {
-        const QFontMetrics metrics(*fonts[l]);
-        painter.setFont(*fonts[l]);
-        const QString text = metrics.elidedText(lines[l], Qt::ElideRight, static_cast<int>(textRect.width()));
+
+      painter.setPen(textColor);
+      double y = textRect.center().y() - heightOf() / 2;
+      for (const auto &[text, lineFont] : shown) {
+        const QFontMetrics metrics(*lineFont);
+        painter.setFont(*lineFont);
         painter.drawText(
             QRectF(textRect.left(), y, textRect.width(), metrics.height()), Qt::AlignHCenter | Qt::AlignVCenter, text
         );

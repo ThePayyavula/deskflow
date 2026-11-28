@@ -59,6 +59,12 @@ ServerConfigDialog::ServerConfigDialog(QWidget *parent, ServerConfig &config)
 {
   ui->setupUi(this);
   ui->tabWidget->setCurrentIndex(0);
+  ui->lblDisplaysHelp->setText(
+      tr("Drag each computer to match where its screens sit on your desk. A computer's own displays keep the layout "
+         "its operating system gives them and move together. Displays snap to each other's edges; hold %1 to place "
+         "freely, or select one and use the arrow keys.")
+          .arg(deskflow::platform::isMac() ? tr("Option") : tr("Alt"))
+  );
   layout()->addWidget(m_buttonBox);
 
   loadFromConfig();
@@ -788,10 +794,10 @@ void ServerConfigDialog::updateDisplaysStatus() const
   if (!m_useDisplayArrangement) {
     status = tr("Off: the cursor follows the Computers grid.");
   } else if (missing > 0) {
-    status = tr("%n computer(s) shown dashed have not reported their displays yet; they appear once connected.", "",
-                static_cast<int>(missing));
+    status = missing == 1 ? tr("The dashed computer has not reported its displays yet; they appear once it connects.")
+                          : tr("Dashed computers have not reported their displays yet; they appear once connected.");
   } else {
-    status = tr("%n display(s) across %1 computers.", "", displays).arg(computers.size());
+    status = tr("Displays: %1, computers: %2").arg(displays).arg(computers.size());
   }
   ui->lblDisplaysStatus->setText(status);
   ui->displayArrangementView->setToolTip(m_useDisplayArrangement ? QString() : status);
