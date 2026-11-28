@@ -24,6 +24,8 @@ add_library(common STATIC
   KeySequence.h
   KeySequence.cpp
   LogLevel.h
+  MonitorTypes.cpp
+  MonitorTypes.h
   NetworkProtocol.h
   PlatformInfo.h
   Settings.h

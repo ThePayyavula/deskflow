@@ -6,7 +6,7 @@
 
 #include "DisplayLayout.h"
 
-#include "deskflow/MonitorTypes.h"
+#include "common/MonitorTypes.h"
 
 #include <QMap>
 #include <QStringList>

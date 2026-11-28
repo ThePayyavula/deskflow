@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
  */
 
-#include "deskflow/MonitorTypes.h"
+#include "common/MonitorTypes.h"
 
 #include <algorithm>
 #include <array>

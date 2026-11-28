@@ -9,7 +9,7 @@
 #pragma once
 
 #include "deskflow/ClipboardTypes.h"
-#include "deskflow/MonitorTypes.h"
+#include "common/MonitorTypes.h"
 
 class IClipboard;
 

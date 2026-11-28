@@ -6,7 +6,7 @@
 
 #include "DisplayArrangementTests.h"
 
-#include "deskflow/MonitorTypes.h"
+#include "common/MonitorTypes.h"
 #include "server/DisplayArrangement.h"
 
 using deskflow::Monitor;

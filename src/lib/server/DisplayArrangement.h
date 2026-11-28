@@ -8,7 +8,7 @@
 
 #include "base/DirectionTypes.h"
 #include "base/String.h"
-#include "deskflow/MonitorTypes.h"
+#include "common/MonitorTypes.h"
 
 #include <map>
 #include <optional>
