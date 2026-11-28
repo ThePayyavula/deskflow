@@ -18,7 +18,33 @@ TLS encryption is enabled by default. Wayland is supported. Clipboard sharing is
 > - Discussion also happens on IRC: `#deskflow` or `#deskflow-dev` on [Libera Chat](https://libera.chat/)
 > - Start a [new discussion](https://github.com/deskflow/deskflow/discussions) on our GitHub project.
 
-## Download
+## Download: display arrangement build
+
+This fork adds **display arrangement**: every monitor of every computer is shown on one canvas,
+you drag them to match your desk, and the cursor moves screen to screen across computers.
+
+| System | Download |
+| --- | --- |
+| Windows (most PCs) | [**Deskflow-Displays-Windows-x64.msi**](https://github.com/ThePayyavula/deskflow/releases/download/display-arrangement/Deskflow-Displays-Windows-x64.msi) |
+| Windows on ARM | [**Deskflow-Displays-Windows-ARM64.msi**](https://github.com/ThePayyavula/deskflow/releases/download/display-arrangement/Deskflow-Displays-Windows-ARM64.msi) |
+| Mac with Apple silicon (M1 and later) | [**Deskflow-Displays-macOS-AppleSilicon.dmg**](https://github.com/ThePayyavula/deskflow/releases/download/display-arrangement/Deskflow-Displays-macOS-AppleSilicon.dmg) |
+| Mac with Intel | [**Deskflow-Displays-macOS-Intel.dmg**](https://github.com/ThePayyavula/deskflow/releases/download/display-arrangement/Deskflow-Displays-macOS-Intel.dmg) |
+
+Portable Windows zips and checksums are on the [release page](https://github.com/ThePayyavula/deskflow/releases/tag/display-arrangement).
+Install it on **every** computer you want to share with, then on the server open
+**Configure Server > Displays** and turn on *Move between computers using the display arrangement*.
+
+These builds are not code signed, so the first launch needs one extra step:
+
+- **Windows:** if SmartScreen says "Windows protected your PC", click **More info > Run anyway**.
+  You also need the [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+- **Mac:** open the disk image, drag Deskflow to Applications, then right-click it and choose **Open**.
+  If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Deskflow.app` in Terminal and open it again.
+  Deskflow then asks for Accessibility permission in **System Settings > Privacy & Security > Accessibility**.
+
+This build replaces an installed official Deskflow, since both use the same app name.
+
+## Download (official Deskflow)
 
 [![Downloads: Stable Release](https://img.shields.io/github/downloads/deskflow/deskflow/latest/total?style=for-the-badge&logo=github&label=Download%20Stable)](https://github.com/deskflow/deskflow/releases/latest)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Downloads: Continuous Build](https://img.shields.io/github/downloads/deskflow/deskflow/continuous/total?style=for-the-badge&logo=github&label=Download%20Continuous)](https://github.com/deskflow/deskflow/releases/continuous)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[![Download From Flathub](https://img.shields.io/flathub/downloads/org.deskflow.deskflow?style=for-the-badge&logo=flathub&label=Download%20from%20flathub)](https://flathub.org/apps/org.deskflow.deskflow)
 

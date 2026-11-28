@@ -344,6 +344,11 @@ p, li { white-space: pre-wrap; }
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1×%2</source>
+        <extracomment>width and height of a display in pixels without spacing, for small displays, e.g. 1512×982</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Display arrangement</source>
         <translation type="unfinished"></translation>
     </message>
@@ -356,7 +361,19 @@ p, li { white-space: pre-wrap; }
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>This PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Not connected yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Offline</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1128,6 +1145,18 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>配置文件路径</translation>
     </message>
     <message>
+        <source>Drag each computer to match where its screens sit on your desk. A computer&apos;s own displays keep the layout its operating system gives them and move together. Displays snap to each other&apos;s edges; hold %1 to place freely, or select one and use the arrow keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Option</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation type="unfinished">Alt</translation>
+    </message>
+    <message>
         <source>%1 Configurations (*.conf);;All files (*.*)</source>
         <extracomment>%1 is replaced with the application names (*.conf) and (*.*) should not be translated</extracomment>
         <translation>%1 配置 (*.conf);;所有文件 (*.*)</translation>
@@ -1140,17 +1169,17 @@ Enabling this setting will disable the server config GUI.</source>
         <source>Off: the cursor follows the Computers grid.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>%n computer(s) shown dashed have not reported their displays yet; they appear once connected.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
+    <message>
+        <source>The dashed computer has not reported its displays yet; they appear once it connects.</source>
+        <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>%n display(s) across %1 computers.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
+    <message>
+        <source>Dashed computers have not reported their displays yet; they appear once connected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Displays: %1, computers: %2</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Enable lock to computer at startup</source>

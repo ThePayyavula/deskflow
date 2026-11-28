@@ -1,0 +1,171 @@
+# SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
+# SPDX-License-Identifier: MIT
+
+# Builds the Windows and macOS installers for the display arrangement branch
+# and publishes them as the "display-arrangement" release, with file names
+# that stay the same between builds so download links never go stale.
+# Runs only in forks; the upstream project has its own release pipeline.
+
+name: Display Arrangement Downloads
+
+on:
+  push:
+    branches: [feat/display-arrangement]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  RELEASE_TAG: display-arrangement
+
+jobs:
+  build:
+    if: github.repository != 'deskflow/deskflow'
+    name: ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.runs-on }}
+    timeout-minutes: ${{ matrix.target.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: windows-x64
+            runs-on: windows-2022
+            timeout: 45
+            config-args: "-G Ninja"
+            vcpkg-triplet: x64-windows-release
+            arch: amd64
+            qt-version: 6.12
+            download-name: Deskflow-Displays-Windows-x64
+
+          - name: windows-arm64
+            runs-on: windows-11-arm
+            timeout: 45
+            config-args: "-G Ninja"
+            vcpkg-triplet: arm64-windows
+            arch: arm64
+            qt-version: 6.12
+            download-name: Deskflow-Displays-Windows-ARM64
+
+          - name: macos-apple-silicon
+            runs-on: macos-15
+            timeout: 30
+            qt-version: 6.12
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14'
+            download-name: Deskflow-Displays-macOS-AppleSilicon
+
+          - name: macos-intel
+            runs-on: macos-15-intel
+            timeout: 40
+            qt-version: 6.9.3
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk'
+            download-name: Deskflow-Displays-macOS-Intel
+
+    steps:
+      - name: Fancy Checkout
+        uses: sithlord48/fancy-checkout@v2
+
+      - name: Setup VC++ environment
+        if: runner.os == 'Windows'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: ${{ matrix.target.arch }}
+          spectre: true
+
+      - name: Install dependencies
+        id: get-deps
+        uses: ./.github/actions/install-dependencies
+        with:
+          qt-version: ${{ matrix.target.qt-version }}
+          vcpkg-triplet: ${{ matrix.target.vcpkg-triplet }}
+
+      - name: Get version
+        uses: ./.github/actions/get-version
+
+      - name: Configure
+        run: >-
+          cmake -Bbuild -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON
+          ${{ matrix.target.config-args }} ${{ steps.get-deps.outputs.vcpkg-cmake-config }}
+          -DPACKAGE_VERSION_LABEL="displays"
+
+      - name: Build and package
+        shell: bash
+        run: |
+          cmake --build build --config Release -j8
+          # macOS disk image creation fails intermittently on CI runners
+          for attempt in 1 2 3 4 5; do
+            if cmake --build build --config Release -j8 --target package; then
+              exit 0
+            fi
+            echo "Package attempt $attempt failed"
+            sleep 2
+          done
+          exit 1
+
+      - name: Give downloads stable names
+        shell: bash
+        run: |
+          mkdir -p downloads
+          shopt -s nullglob
+          for file in build/deskflow[-_]*.*; do
+            case "$file" in
+              *-portable.zip) cp "$file" "downloads/${{ matrix.target.download-name }}-portable.zip" ;;
+              *.msi) cp "$file" "downloads/${{ matrix.target.download-name }}.msi" ;;
+              *.dmg) cp "$file" "downloads/${{ matrix.target.download-name }}.dmg" ;;
+            esac
+          done
+          ls -l downloads
+          if [ -z "$(ls downloads)" ]; then
+            echo "No installer was produced" >&2
+            exit 1
+          fi
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: downloads-${{ matrix.target.name }}
+          path: downloads/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v8
+        with:
+          path: downloads
+          pattern: downloads-*
+          merge-multiple: true
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd downloads
+          sha256sum * > SHA256SUMS.txt
+          cat > ../notes.md <<EOF
+          Deskflow with display arrangement: every monitor of every computer on one canvas.
+
+          Built from \`${GITHUB_SHA::8}\` on \`${GITHUB_REF_NAME}\`.
+
+          | System | Download |
+          | --- | --- |
+          | Windows (most PCs) | \`Deskflow-Displays-Windows-x64.msi\` |
+          | Windows on ARM | \`Deskflow-Displays-Windows-ARM64.msi\` |
+          | Mac with Apple silicon (M1 and later) | \`Deskflow-Displays-macOS-AppleSilicon.dmg\` |
+          | Mac with Intel | \`Deskflow-Displays-macOS-Intel.dmg\` |
+
+          These builds are not signed. See the README for how to open them on first launch.
+          EOF
+          gh release delete "$RELEASE_TAG" --cleanup-tag --yes || true
+          gh release create "$RELEASE_TAG" ./* \
+            --target "$GITHUB_SHA" \
+            --title "Deskflow with display arrangement" \
+            --notes-file ../notes.md \
+            --latest
