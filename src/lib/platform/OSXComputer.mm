@@ -1331,12 +1331,19 @@ bool OSXComputer::updateComputerShape()
     return false;
   }
 
-  // get smallest rect enclosing all display rects
+  // get smallest rect enclosing all display rects, and each display on its own
+  const CGDirectDisplayID mainDisplay = CGMainDisplayID();
   CGRect totalBounds = CGRectZero;
+  deskflow::MonitorList monitors;
   for (CGDisplayCount i = 0; i < displayCount; ++i) {
     CGRect bounds = CGDisplayBounds(displays[i]);
     totalBounds = CGRectUnion(totalBounds, bounds);
+    monitors.push_back(
+        {static_cast<int32_t>(bounds.origin.x), static_cast<int32_t>(bounds.origin.y),
+         static_cast<int32_t>(bounds.size.width), static_cast<int32_t>(bounds.size.height), displays[i] == mainDisplay}
+    );
   }
+  setMonitors(std::move(monitors));
 
   // get shape of default computer
   m_x = (int32_t)totalBounds.origin.x;
@@ -1345,8 +1352,7 @@ bool OSXComputer::updateComputerShape()
   m_h = (int32_t)totalBounds.size.height;
 
   // get center of default computer
-  CGDirectDisplayID main = CGMainDisplayID();
-  const CGRect rect = CGDisplayBounds(main);
+  const CGRect rect = CGDisplayBounds(mainDisplay);
   m_xCenter = (rect.origin.x + rect.size.width) / 2;
   m_yCenter = (rect.origin.y + rect.size.height) / 2;
 

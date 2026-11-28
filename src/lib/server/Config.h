@@ -17,6 +17,7 @@
 
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace deskflow::server {
@@ -358,6 +359,32 @@ public:
   */
   bool hasLockToComputerAction() const;
 
+  //! Is the display arrangement in use
+  /*!
+  When \c true, edges are switched by placing every computer's monitors on one
+  shared canvas (see getDisplayPosition()) instead of by links.
+  */
+  bool useDisplayArrangement() const
+  {
+    return m_useDisplayArrangement;
+  }
+
+  //! Get a computer's position on the display arrangement canvas
+  /*!
+  Returns the offset added to the computer's own monitor coordinates to place
+  them on the canvas, or nullopt if the computer has not been arranged.
+  */
+  std::optional<std::pair<int32_t, int32_t>> getDisplayPosition(const std::string &name) const;
+
+  //! Set a computer's position on the display arrangement canvas
+  void setDisplayPosition(const std::string &name, int32_t x, int32_t y);
+
+  //! Turn the display arrangement on or off
+  void setUseDisplayArrangement(bool use)
+  {
+    m_useDisplayArrangement = use;
+  }
+
   //! Compare configurations
   bool operator==(const Config &) const;
 
@@ -416,6 +443,8 @@ private:
   ScreenOptions m_globalOptions;
   InputFilter m_inputFilter;
   bool m_hasLockToComputerAction = false;
+  bool m_useDisplayArrangement = false;
+  std::map<std::string, std::pair<int32_t, int32_t>, deskflow::string::CaselessCmp> m_displayPositions;
   IEventQueue *m_events;
 };
 

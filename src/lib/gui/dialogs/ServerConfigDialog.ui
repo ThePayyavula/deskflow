@@ -163,6 +163,63 @@
        </item>
       </layout>
      </widget>
+     <widget class="QWidget" name="tabDisplays">
+      <attribute name="title">
+       <string>Displays</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="layoutDisplays">
+       <item>
+        <widget class="QCheckBox" name="cbDisplayArrangement">
+         <property name="text">
+          <string>Move between computers using the display arrangement</string>
+         </property>
+         <property name="toolTip">
+          <string>When on, the cursor crosses wherever displays of two computers meet below, display by display. When off, the grid on the Computers tab decides, one whole computer per cell.</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="lblDisplaysHelp">
+         <property name="text">
+          <string>Drag each computer to match where its screens sit on your desk. A computer's own displays keep the layout its operating system gives them and move together. Displays snap to each other's edges; hold Alt to place freely, or select one and use the arrow keys.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="DisplayArrangementView" name="displayArrangementView" native="true"/>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="layoutDisplaysFooter">
+         <item>
+          <widget class="QLabel" name="lblDisplaysStatus">
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+             <horstretch>1</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btnArrangeFromGrid">
+           <property name="text">
+            <string>Arrange like the &amp;grid</string>
+           </property>
+           <property name="toolTip">
+            <string>Place every computer where the Computers tab grid has it.</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
      <widget class="QWidget" name="tabHotkeys">
       <attribute name="title">
        <string>Hotkeys</string>
@@ -896,6 +953,11 @@ Enabling this setting will disable the server config GUI.</string>
    <header>widgets/RemoveComputerWidget.h</header>
   </customwidget>
   <customwidget>
+   <class>DisplayArrangementView</class>
+   <extends>QWidget</extends>
+   <header>widgets/DisplayArrangementView.h</header>
+  </customwidget>
+  <customwidget>
    <class>NewComputerWidget</class>
    <extends>QLabel</extends>
    <header>widgets/NewComputerWidget.h</header>
@@ -903,6 +965,9 @@ Enabling this setting will disable the server config GUI.</string>
  </customwidgets>
  <tabstops>
   <tabstop>computerSetupView</tabstop>
+  <tabstop>cbDisplayArrangement</tabstop>
+  <tabstop>displayArrangementView</tabstop>
+  <tabstop>btnArrangeFromGrid</tabstop>
   <tabstop>listHotkeys</tabstop>
   <tabstop>btnNewHotkey</tabstop>
   <tabstop>btnEditHotkey</tabstop>

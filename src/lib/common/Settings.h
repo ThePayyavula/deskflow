@@ -106,6 +106,7 @@ public:
     inline static const auto ClipboardSize = QStringLiteral("server/clipboardSize");
     inline static const auto DefaultLockToComputerState = QStringLiteral("server/defaultLockToComputerState");
     inline static const auto DisableLockToComputer = QStringLiteral("server/disableLockToComputer");
+    inline static const auto DisplayArrangement = QStringLiteral("server/displayArrangement");
     inline static const auto EnableClipboard = QStringLiteral("server/enableClipboard");
     inline static const auto EnableHeartbeat = QStringLiteral("server/enableHeartbeat");
     inline static const auto EnableSwitchDelay = QStringLiteral("server/enableSwitchDelay");
@@ -127,6 +128,8 @@ public:
   struct Computer
   {
     inline static const auto Aliases = QStringLiteral("computer_%1/aliases");
+    inline static const auto DisplayPosition = QStringLiteral("computer_%1/displayPosition");
+    inline static const auto Monitors = QStringLiteral("computer_%1/monitors");
     inline static const auto Name = QStringLiteral("computer_%1/name");
     inline static const auto HalfDuplexCapsLock = QStringLiteral("computer_%1/halfDuplexCapsLock");
     inline static const auto HalfDuplexNumLock = QStringLiteral("computer_%1/halfDuplexNumLock");
@@ -323,6 +326,7 @@ private:
     , Server::ClipboardSize
     , Server::DefaultLockToComputerState
     , Server::DisableLockToComputer
+    , Server::DisplayArrangement
     , Server::EnableClipboard
     , Server::EnableHeartbeat
     , Server::EnableSwitchDelay
@@ -359,6 +363,7 @@ private:
     , Log::GuiDebug
     , Server::DefaultLockToComputerState
     , Server::DisableLockToComputer
+    , Server::DisplayArrangement
     , Server::EnableHeartbeat
     , Server::EnableSwitchDelay
     , Server::EnableSwitchDoubleTap

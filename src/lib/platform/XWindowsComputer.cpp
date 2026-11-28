@@ -919,6 +919,7 @@ void XWindowsComputer::setShape(int32_t width, int32_t height)
   // we warp the pointer to the center of the first physical
   // screen instead of the logical screen.
   m_xinerama = false;
+  deskflow::MonitorList monitors;
 #if HAVE_X11_EXTENSIONS_XINERAMA_H
   int eventBase;
   int errorBase;
@@ -927,6 +928,9 @@ void XWindowsComputer::setShape(int32_t width, int32_t height)
     XineramaScreenInfo *screens;
     screens = XineramaQueryScreens(m_display, &numScreens);
     if (screens != nullptr) {
+      for (int n = 0; n < numScreens; n++) {
+        monitors.push_back({screens[n].x_org, screens[n].y_org, screens[n].width, screens[n].height, n == 0});
+      }
       if (numScreens > 1) {
         m_xinerama = true;
         for (int n = 0; n < numScreens; n++) {
@@ -942,6 +946,7 @@ void XWindowsComputer::setShape(int32_t width, int32_t height)
     }
   }
 #endif
+  setMonitors(std::move(monitors));
 
   LOG_DEBUG("center: %d,%d", m_xCenter, m_yCenter);
 }

@@ -662,6 +662,13 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     Q_EMIT peerFingerprint(args);
   } else if (command == "missingKeyboardLayouts") {
     Q_EMIT missingKeyboardLayouts(args);
+  } else if (command == "computerMonitors") {
+    const auto separator = args.indexOf('|');
+    if (separator > 0) {
+      Q_EMIT computerMonitorsChanged(args.left(separator), args.mid(separator + 1));
+    } else {
+      qWarning("core ipc got malformed computer monitors: %s", args.toUtf8().constData());
+    }
   }
 }
 

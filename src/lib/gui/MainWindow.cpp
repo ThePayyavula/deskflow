@@ -280,6 +280,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
   connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, &MainWindow::handlePeerFingerprint);
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
+  connect(&m_coreProcess, &CoreProcess::computerMonitorsChanged, this, &MainWindow::handleComputerMonitors);
 
   connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
 
@@ -620,6 +621,7 @@ void MainWindow::serverConnectionConfigureClient(const QString &clientName)
 {
   m_serverConfigDialogVisible = true;
   ServerConfigDialog dialog(this, m_serverConfig);
+  connect(this, &MainWindow::computerMonitorsChanged, &dialog, &ServerConfigDialog::refreshMonitors);
   if (dialog.addClient(clientName) && dialog.exec() == QDialog::Accepted) {
     m_coreProcess.restart();
   }
@@ -829,6 +831,19 @@ void MainWindow::handleConnectionRefused(deskflow::core::ConnectionRefusal reaso
   );
 
   m_clientErrorVisible = false;
+}
+
+void MainWindow::handleComputerMonitors(const QString &computerName, const QString &monitors)
+{
+  // cache per computer so the display arrangement can be edited while it is offline;
+  // only for configured computers, so stray names never create settings groups
+  if (!Settings::knownComputers().contains(computerName)) {
+    return;
+  }
+  if (Settings::value(Settings::Computer::Monitors.arg(computerName)).toString() != monitors) {
+    Settings::setValue(Settings::Computer::Monitors.arg(computerName), monitors);
+  }
+  Q_EMIT computerMonitorsChanged(computerName);
 }
 
 void MainWindow::handleMissingKeyboardLayouts(const QString &layouts)
@@ -1117,6 +1132,7 @@ void MainWindow::updateText()
 void MainWindow::showConfigureServer(const QString &message)
 {
   ServerConfigDialog dialog(this, serverConfig());
+  connect(this, &MainWindow::computerMonitorsChanged, &dialog, &ServerConfigDialog::refreshMonitors);
   dialog.message(message);
   if ((dialog.exec() == QDialog::Accepted) && m_coreProcess.isStarted()) {
     m_coreProcess.restart();

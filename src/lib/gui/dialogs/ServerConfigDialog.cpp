@@ -17,11 +17,33 @@
 #include "dialogs/ComputerSettingsDialog.h"
 #include "dialogs/HotkeyDialog.h"
 #include "gui/widgets/SettingsDialogButtonBox.h"
+#include "gui/widgets/DisplayArrangementView.h"
 
 #include <QFileDialog>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QMessageBox>
 
 using enum ComputerConfig::SwitchCorner;
+using deskflow::gui::ArrangedComputer;
+
+namespace {
+
+// this machine's displays straight from Qt, for before the core has ever reported them
+QList<QRect> localScreens(int *primaryIndex)
+{
+  QList<QRect> monitors;
+  const auto screens = QGuiApplication::screens();
+  for (const auto *screen : screens) {
+    if (screen == QGuiApplication::primaryScreen()) {
+      *primaryIndex = static_cast<int>(monitors.size());
+    }
+    monitors.append(screen->geometry());
+  }
+  return monitors;
+}
+
+} // namespace
 
 ServerConfigDialog::ServerConfigDialog(QWidget *parent, ServerConfig &config)
     : QDialog(parent, Qt::WindowTitleHint | Qt::WindowSystemMenuHint),
@@ -92,6 +114,7 @@ void ServerConfigDialog::save()
   Settings::setValue(Settings::Server::Win32KeepForeground, m_win32keepForeground);
   Settings::setValue(Settings::Server::ExternalConfig, ui->groupExternalConfig->isChecked());
   Settings::setValue(Settings::Server::ExternalConfigFile, ui->lineConfigFile->text());
+  Settings::setValue(Settings::Server::DisplayArrangement, m_useDisplayArrangement);
 
   QStringList computerNames;
   const auto computerList = m_computerSetupModel.m_computers;
@@ -102,6 +125,11 @@ void ServerConfigDialog::save()
     computerNames.append(QStringLiteral("computer_%1").arg(computerName));
     Settings::setValue(Settings::Computer::Aliases.arg(computerName), computer.aliases());
     Settings::setValue(Settings::Computer::Name.arg(computerName), computerName);
+  }
+  for (const auto &arranged : ui->displayArrangementView->computers()) {
+    Settings::setValue(
+        Settings::Computer::DisplayPosition.arg(arranged.name), deskflow::gui::positionToText(arranged.position)
+    );
   }
   // Write the computer list now too, or it keeps computers whose settings were just removed until the app quits.
   m_serverConfig.commit();
@@ -400,6 +428,7 @@ void ServerConfigDialog::loadFromConfig()
   m_disableLockToComputer = Settings::value(Settings::Server::DisableLockToComputer).toBool();
   m_enableClipboard = Settings::value(Settings::Server::EnableClipboard).toBool();
   m_clipboardSize = Settings::value(Settings::Server::ClipboardSize).toUInt();
+  m_useDisplayArrangement = Settings::value(Settings::Server::DisplayArrangement).toBool();
 
   ui->lineConfigFile->setText(serverConfig().configFile());
   ui->groupExternalConfig->setChecked(serverConfig().useExternalConfig());
@@ -424,6 +453,8 @@ void ServerConfigDialog::loadFromConfig()
   } else {
     server->markAsServer();
   }
+  ui->displayArrangementView->setComputers({});
+  loadDisplays();
   updateControls();
 }
 
@@ -461,9 +492,11 @@ void ServerConfigDialog::refreshControls()
   ui->cbEnableClipboard->setChecked(m_enableClipboard);
   ui->sbClipboardSizeLimit->setEnabled(m_enableClipboard);
   ui->sbClipboardSizeLimit->setValue(m_clipboardSize);
+  ui->cbDisplayArrangement->setChecked(m_useDisplayArrangement);
+  updateDisplaysStatus();
 }
 
-void ServerConfigDialog::initConnections() const
+void ServerConfigDialog::initConnections()
 {
   connect(m_buttonBox, &SettingsDialogButtonBox::accepted, this, &ServerConfigDialog::save);
   connect(m_buttonBox, &SettingsDialogButtonBox::rejected, this, &ServerConfigDialog::cancel);
@@ -519,6 +552,23 @@ void ServerConfigDialog::initConnections() const
       &ServerConfigDialog::setButtonBoxEnabledButtons
   );
   connect(Settings::instance(), &Settings::settingsWritableChanged, this, &ServerConfigDialog::updateControls);
+
+  connect(ui->cbDisplayArrangement, &QCheckBox::toggled, this, [this](bool checked) {
+    m_useDisplayArrangement = checked;
+    updateDisplaysStatus();
+    setButtonBoxEnabledButtons();
+  });
+  connect(
+      ui->displayArrangementView, &DisplayArrangementView::arrangementChanged, this,
+      &ServerConfigDialog::setButtonBoxEnabledButtons
+  );
+  connect(ui->btnArrangeFromGrid, &QPushButton::clicked, this, &ServerConfigDialog::arrangeDisplaysFromGrid);
+  // computers may have been added or removed on the grid since the canvas was built
+  connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
+    if (ui->tabWidget->currentWidget() == ui->tabDisplays) {
+      loadDisplays();
+    }
+  });
 }
 
 void ServerConfigDialog::updateControls() const
@@ -538,6 +588,9 @@ void ServerConfigDialog::updateControls() const
   ui->sbSwitchDoubleTap->setEnabled(writable && ui->cbSwitchDoubleTap->isChecked());
   ui->sbSwitchDelay->setEnabled(writable && ui->cbSwitchDelay->isChecked());
   ui->groupExternalConfig->setEnabled(writable);
+  ui->cbDisplayArrangement->setEnabled(writable);
+  ui->displayArrangementView->setEnabled(writable);
+  ui->btnArrangeFromGrid->setEnabled(writable);
   setButtonBoxEnabledButtons();
 }
 
@@ -606,7 +659,8 @@ bool ServerConfigDialog::isGeneralConfigModified() const
          m_relativeMouseMoves != Settings::value(Settings::Server::RelativeMouseMoves).toBool() ||
          m_win32keepForeground != Settings::value(Settings::Server::Win32KeepForeground).toBool() ||
          m_disableLockToComputer != Settings::value(Settings::Server::DisableLockToComputer).toBool() ||
-         m_defaultLockToComputerState != Settings::value(Settings::Server::DefaultLockToComputerState).toBool();
+         m_defaultLockToComputerState != Settings::value(Settings::Server::DefaultLockToComputerState).toBool() ||
+         isDisplayArrangementModified();
 }
 
 bool ServerConfigDialog::isGeneralConfigDefault() const
@@ -633,5 +687,141 @@ void ServerConfigDialog::setButtonBoxEnabledButtons() const
   const bool writable = Settings::isWritable();
   m_buttonBox->enableSave(writable && (isGeneralConfigModified() || !(m_originalServerConfig == m_serverConfig)));
   m_buttonBox->enableReset(writable && (isGeneralConfigModified() || !(m_originalServerConfig == m_serverConfig)));
-  m_buttonBox->enableRestoreDefaults(writable && !isGeneralConfigDefault() && ui->tabWidget->currentIndex() == 2);
+  m_buttonBox->enableRestoreDefaults(writable && !isGeneralConfigDefault() && ui->tabWidget->currentWidget() == ui->tabAdvanced);
+}
+
+void ServerConfigDialog::loadDisplays()
+{
+  // keep where computers already are on the canvas, then settings, then the grid
+  QMap<QString, QPoint> current;
+  for (const auto &arranged : ui->displayArrangementView->computers()) {
+    current.insert(arranged.name, arranged.position);
+  }
+
+  QList<ArrangedComputer> computers;
+  QList<bool> placed;
+  for (const auto &computer : std::as_const(model().m_computers)) {
+    if (computer.isNull()) {
+      continue;
+    }
+    ArrangedComputer arranged;
+    arranged.name = computer.name();
+    arranged.isServer = computer.isServer() || computer.name() == serverConfig().getServerName();
+
+    const auto reported = Settings::value(Settings::Computer::Monitors.arg(arranged.name)).toString();
+    arranged.monitors = deskflow::gui::monitorsFromText(reported, &arranged.primaryIndex);
+    if (arranged.monitors.isEmpty() && arranged.isServer) {
+      arranged.monitors = localScreens(&arranged.primaryIndex);
+    }
+    arranged.hasMonitorInfo = !arranged.monitors.isEmpty();
+    if (!arranged.hasMonitorInfo) {
+      arranged.monitors = {deskflow::gui::placeholderMonitor()};
+      arranged.primaryIndex = 0;
+    }
+
+    bool hasPosition = false;
+    if (current.contains(arranged.name)) {
+      arranged.position = current.value(arranged.name);
+      hasPosition = true;
+    } else if (const auto saved = deskflow::gui::positionFromText(
+                   Settings::value(Settings::Computer::DisplayPosition.arg(arranged.name)).toString()
+               );
+               saved.has_value()) {
+      arranged.position = *saved;
+      hasPosition = true;
+    }
+    computers.append(arranged);
+    placed.append(hasPosition);
+  }
+
+  // computers with nowhere to be yet go where the grid puts them, clear of the rest
+  const auto fromGrid = deskflow::gui::positionsFromGrid(computers, gridCellsFor(computers));
+  for (int i = 0; i < computers.size(); ++i) {
+    if (!placed[i]) {
+      computers[i].position = fromGrid[i];
+    }
+  }
+  for (int i = 0; i < computers.size(); ++i) {
+    if (!placed[i]) {
+      computers[i].position = deskflow::gui::resolveOverlap(computers, i, computers[i].position);
+    }
+  }
+
+  ui->displayArrangementView->setComputers(computers);
+  updateDisplaysStatus();
+  setButtonBoxEnabledButtons();
+}
+
+void ServerConfigDialog::arrangeDisplaysFromGrid()
+{
+  const auto &computers = ui->displayArrangementView->computers();
+  ui->displayArrangementView->setPositions(deskflow::gui::positionsFromGrid(computers, gridCellsFor(computers)));
+}
+
+QList<QPoint> ServerConfigDialog::gridCellsFor(const QList<ArrangedComputer> &computers) const
+{
+  QList<QPoint> cells;
+  const auto &grid = m_computerSetupModel.m_computers;
+  for (const auto &arranged : computers) {
+    QPoint cell(0, 0);
+    for (int i = 0; i < grid.size(); ++i) {
+      if (grid[i].name() == arranged.name) {
+        cell = QPoint(i % m_columns, i / m_columns);
+        break;
+      }
+    }
+    cells.append(cell);
+  }
+  return cells;
+}
+
+void ServerConfigDialog::updateDisplaysStatus() const
+{
+  const auto &computers = ui->displayArrangementView->computers();
+  const auto missing = std::ranges::count_if(computers, [](const ArrangedComputer &c) { return !c.hasMonitorInfo; });
+  int displays = 0;
+  for (const auto &computer : computers) {
+    displays += computer.hasMonitorInfo ? static_cast<int>(computer.monitors.size()) : 0;
+  }
+
+  QString status;
+  if (!m_useDisplayArrangement) {
+    status = tr("Off: the cursor follows the Computers grid.");
+  } else if (missing > 0) {
+    status = tr("%n computer(s) shown dashed have not reported their displays yet; they appear once connected.", "",
+                static_cast<int>(missing));
+  } else {
+    status = tr("%n display(s) across %1 computers.", "", displays).arg(computers.size());
+  }
+  ui->lblDisplaysStatus->setText(status);
+  ui->displayArrangementView->setToolTip(m_useDisplayArrangement ? QString() : status);
+}
+
+bool ServerConfigDialog::isDisplayArrangementModified() const
+{
+  if (m_useDisplayArrangement != Settings::value(Settings::Server::DisplayArrangement).toBool()) {
+    return true;
+  }
+  for (const auto &arranged : ui->displayArrangementView->computers()) {
+    const auto saved = deskflow::gui::positionFromText(
+        Settings::value(Settings::Computer::DisplayPosition.arg(arranged.name)).toString()
+    );
+    // a computer never arranged only needs saving once the arrangement is in use
+    if (!saved.has_value() ? m_useDisplayArrangement : *saved != arranged.position) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ServerConfigDialog::refreshMonitors(const QString &computerName)
+{
+  int primaryIndex = 0;
+  const auto monitors = deskflow::gui::monitorsFromText(
+      Settings::value(Settings::Computer::Monitors.arg(computerName)).toString(), &primaryIndex
+  );
+  if (!monitors.isEmpty()) {
+    ui->displayArrangementView->updateMonitors(computerName, monitors, primaryIndex);
+    updateDisplaysStatus();
+  }
 }

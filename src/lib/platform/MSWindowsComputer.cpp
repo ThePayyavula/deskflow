@@ -1428,8 +1428,27 @@ bool MSWindowsComputer::ignore() const
   return (m_mark != m_markReceived);
 }
 
+namespace {
+BOOL CALLBACK collectMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM data)
+{
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfo(monitor, &info)) {
+    const auto &r = info.rcMonitor;
+    reinterpret_cast<deskflow::MonitorList *>(data)->push_back(
+        {r.left, r.top, r.right - r.left, r.bottom - r.top, (info.dwFlags & MONITORINFOF_PRIMARY) != 0}
+    );
+  }
+  return TRUE;
+}
+} // namespace
+
 void MSWindowsComputer::updateComputerShape()
 {
+  deskflow::MonitorList monitors;
+  EnumDisplayMonitors(nullptr, nullptr, collectMonitor, reinterpret_cast<LPARAM>(&monitors));
+  setMonitors(std::move(monitors));
+
   // get shape and center
   m_w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
   m_h = GetSystemMetrics(SM_CYVIRTUALSCREEN);

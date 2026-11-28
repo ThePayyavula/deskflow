@@ -16,6 +16,7 @@
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 #include "server/Config.h"
+#include "server/DisplayArrangement.h"
 
 #include <climits>
 #include <map>
@@ -239,6 +240,23 @@ private:
   // indicated by the direction.
   bool hasAnyNeighbor(const BaseClientProxy *, Direction) const;
 
+  // rebuild the display arrangement from the config and the connected clients' monitors
+  void updateArrangement();
+
+  // true when edges of this client are switched by the display arrangement rather than links
+  bool isArranged(const BaseClientProxy *) const;
+
+  // connected, arranged computers the cursor may enter from \p source, with their entry insets
+  deskflow::server::DisplayArrangement::Candidates arrangementCandidates(const BaseClientProxy *source) const;
+
+  // the rectangle edges and corners are measured against at (x, y): the monitor
+  // under the point when arranged, otherwise the whole shape
+  void getEdgeBounds(const BaseClientProxy *, int32_t x, int32_t y, int32_t &ax, int32_t &ay, int32_t &aw, int32_t &ah)
+      const;
+
+  // tell the gui which monitors a computer has
+  void sendMonitorsIpc(const BaseClientProxy *) const;
+
   // lookup neighboring computer, mapping the coordinate independent of
   // the direction to the neighbor's coordinate space.
   BaseClientProxy *getNeighbor(const BaseClientProxy *, Direction, int32_t &x, int32_t &y) const;
@@ -334,6 +352,8 @@ private:
   void onMouseUp(ButtonID);
   bool onMouseMovePrimary(int32_t x, int32_t y);
   void onMouseMoveSecondary(int32_t dx, int32_t dy);
+  bool onMouseMovePrimaryArranged(int32_t x, int32_t y);
+  void onMouseMoveSecondaryArranged(int32_t dx, int32_t dy);
   void onMouseWheel(int32_t xDelta, int32_t yDelta);
 
   // add client to list and attach event handlers for client
@@ -381,6 +401,9 @@ private:
 
   // current configuration
   ServerConfig *m_config = nullptr;
+
+  // every connected computer's monitors on one canvas, when the arrangement is in use
+  deskflow::server::DisplayArrangement m_arrangement;
 
   // input filter (from m_config);
   InputFilter *m_inputFilter = nullptr;

@@ -14,7 +14,12 @@
 #include "server/ClientProxy1_6.h"
 #include "server/ClientProxy1_7.h"
 #include "server/ClientProxy1_8.h"
+#include "server/ClientProxy1_9.h"
+#include "deskflow/ProtocolTypes.h"
 
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -58,13 +63,24 @@ public:
     m_buffer.append(static_cast<const char *>(buffer), n);
   }
 
+  //! queue bytes for the proxy to read
+  void feed(const QByteArray &bytes)
+  {
+    m_input.append(bytes);
+  }
+
   void close() override
   {
   }
 
-  uint32_t read(void *, uint32_t) override
+  uint32_t read(void *buffer, uint32_t n) override
   {
-    return 0;
+    const auto count = std::min<qsizetype>(n, m_input.size());
+    if (buffer != nullptr) {
+      std::memcpy(buffer, m_input.constData(), count);
+    }
+    m_input.remove(0, count);
+    return static_cast<uint32_t>(count);
   }
 
   void flush() override
@@ -96,7 +112,59 @@ public:
 
 private:
   QByteArray m_buffer;
+  QByteArray m_input;
 };
+
+// reaches the message parsers the stream-ready handler would call
+class TestClientProxy1_9 : public ClientProxy1_9
+{
+public:
+  using ClientProxy1_9::ClientProxy1_9;
+  bool handshake(const char *code)
+  {
+    return parseHandshakeMessage(reinterpret_cast<const uint8_t *>(code));
+  }
+  bool message(const char *code)
+  {
+    return parseMessage(reinterpret_cast<const uint8_t *>(code));
+  }
+};
+
+QByteArray int16(int v)
+{
+  QByteArray b(2, 0);
+  b[0] = static_cast<char>((v >> 8) & 0xff);
+  b[1] = static_cast<char>(v & 0xff);
+  return b;
+}
+
+QByteArray int32(int64_t v)
+{
+  const auto u = static_cast<uint32_t>(v);
+  QByteArray b(4, 0);
+  for (int i = 0; i < 4; ++i) {
+    b[i] = static_cast<char>((u >> (24 - 8 * i)) & 0xff);
+  }
+  return b;
+}
+
+// DMON payload: element count, then x, y, w, h, flags per monitor
+QByteArray monitorsPayload(const std::vector<std::array<int, 5>> &monitors)
+{
+  QByteArray b = int32(static_cast<int64_t>(monitors.size() * 5));
+  for (const auto &m : monitors) {
+    for (const int v : m) {
+      b += int32(v);
+    }
+  }
+  return b;
+}
+
+// DINF payload: shape, a reserved word and the cursor
+QByteArray infoPayload(int x, int y, int w, int h)
+{
+  return int16(x) + int16(y) + int16(w) + int16(h) + int16(0) + int16(x + 1) + int16(y + 1);
+}
 
 std::unique_ptr<ClientProxy> makeProxy(int minor, deskflow::IStream *stream, IEventQueue *events)
 {
@@ -220,6 +288,46 @@ void ClientProxyTests::keyUp()
   ProxyUnderTest test(minor);
   test.proxy->keyUp(kKey, kMask, kButton);
   QCOMPARE(test.stream->take(), expected);
+}
+
+void ClientProxyTests::monitors_receivedBeforeInfo()
+{
+  MockEventQueue events;
+  auto *stream = new CapturingStream;
+  TestClientProxy1_9 proxy("client", stream, reinterpret_cast<Server *>(0x1), &events);
+  stream->take();
+
+  // a display left of the main one gives the shape a negative origin
+  stream->feed(monitorsPayload({{-1920, 120, 1920, 1080, 0}, {0, 0, 2560, 1440, 1}}));
+  QVERIFY(proxy.message(kMsgDMonitors));
+  stream->feed(infoPayload(-1920, 0, 4480, 1440));
+  QVERIFY(proxy.message(kMsgDInfo));
+
+  const auto monitors = proxy.getMonitors();
+  QCOMPARE(monitors.size(), 2);
+  QCOMPARE(monitors[0], (deskflow::Monitor{-1920, 120, 1920, 1080, false}));
+  QCOMPARE(monitors[1], (deskflow::Monitor{0, 0, 2560, 1440, true}));
+}
+
+void ClientProxyTests::monitors_malformedFallsBackToShape()
+{
+  MockEventQueue events;
+  auto *stream = new CapturingStream;
+  TestClientProxy1_9 proxy("client", stream, reinterpret_cast<Server *>(0x1), &events);
+  stream->take();
+
+  // four values is not a whole monitor: ignored, but the connection carries on
+  QByteArray bad = int32(4) + int32(0) + int32(0) + int32(10) + int32(10);
+  stream->feed(bad);
+  QVERIFY(proxy.message(kMsgDMonitors));
+  stream->feed(infoPayload(0, 0, 1920, 1080));
+  QVERIFY(proxy.message(kMsgDInfo));
+  QCOMPARE(proxy.getMonitors(), (deskflow::MonitorList{{0, 0, 1920, 1080, true}}));
+
+  // monitors that do not fit the shape they came with are not trusted
+  stream->feed(monitorsPayload({{0, 0, 4000, 1080, 1}}));
+  QVERIFY(proxy.message(kMsgDMonitors));
+  QCOMPARE(proxy.getMonitors(), (deskflow::MonitorList{{0, 0, 1920, 1080, true}}));
 }
 
 QTEST_MAIN(ClientProxyTests)

@@ -337,6 +337,44 @@ p, li { white-space: pre-wrap; }
     </message>
 </context>
 <context>
+    <name>DisplayArrangementView</name>
+    <message>
+        <source>%1 × %2</source>
+        <extracomment>width and height of a display in pixels, e.g. 2560 × 1440</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Display arrangement</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add computers on the Computers tab to arrange their displays.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1
+Displays are shown once this computer connects.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1, display %2 of %3
+%4 at %5, %6%7</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> (main)</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>FingerprintDialog</name>
     <message>
         <source>Local Fingerprints</source>
@@ -1097,8 +1135,50 @@ Al habilitar esta opción, se deshabilitará la interfaz gráfica de usuario (GU
         <translation type="unfinished">Busque un archivo de configuración</translation>
     </message>
     <message>
+        <source>Off: the cursor follows the Computers grid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n computer(s) shown dashed have not reported their displays yet; they appear once connected.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n display(s) across %1 computers.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Enable lock to computer at startup</source>
         <translation type="unfinished">Activar el bloqueo del ordenador al iniciar</translation>
+    </message>
+    <message>
+        <source>Displays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move between computers using the display arrangement</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>When on, the cursor crosses wherever displays of two computers meet below, display by display. When off, the grid on the Computers tab decides, one whole computer per cell.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drag each computer to match where its screens sit on your desk. A computer&apos;s own displays keep the layout its operating system gives them and move together. Displays snap to each other&apos;s edges; hold Alt to place freely, or select one and use the arrow keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Arrange like the &amp;grid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Place every computer where the Computers tab grid has it.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

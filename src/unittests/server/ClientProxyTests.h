@@ -22,6 +22,8 @@ private Q_SLOTS:
   void keyRepeat();
   void keyUp_data();
   void keyUp();
+  void monitors_receivedBeforeInfo();
+  void monitors_malformedFallsBackToShape();
 
 private:
   Log m_log;

@@ -11,6 +11,7 @@
 #include "ComputerSetupModel.h"
 #include "common/NetworkProtocol.h"
 #include "config/ServerConfig.h"
+#include "gui/config/DisplayLayout.h"
 
 #include <QDialog>
 
@@ -29,6 +30,9 @@ public:
   ServerConfigDialog(QWidget *parent, ServerConfig &config);
   ~ServerConfigDialog() override;
   bool addClient(const QString &clientName);
+
+  //! A computer reported its displays; show them if they are on the canvas
+  void refreshMonitors(const QString &computerName);
   void message(const QString &message)
   {
     m_message = message;
@@ -90,13 +94,20 @@ private:
   void loadFromConfig();
   void resetFromSettings();
   void refreshControls();
-  void initConnections() const;
+  void initConnections();
   void updateControls() const;
   void restoreFromDefaults();
   void setServerConfig();
   bool isGeneralConfigModified() const;
   bool isGeneralConfigDefault() const;
   void setButtonBoxEnabledButtons() const;
+
+  // display arrangement tab
+  void loadDisplays();
+  void arrangeDisplaysFromGrid();
+  void updateDisplaysStatus() const;
+  QList<QPoint> gridCellsFor(const QList<deskflow::gui::ArrangedComputer> &computers) const;
+  bool isDisplayArrangementModified() const;
   std::unique_ptr<Ui::ServerConfigDialog> ui;
   QString m_message = "";
   int m_columns;
@@ -116,6 +127,7 @@ private:
   bool m_win32keepForeground;
   bool m_disableLockToComputer;
   bool m_defaultLockToComputerState;
+  bool m_useDisplayArrangement = false;
   QString m_originalServerConfigUsesExternalFile;
   ServerConfig m_serverConfig;
   ComputerSetupModel m_computerSetupModel;

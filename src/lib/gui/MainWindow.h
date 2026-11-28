@@ -78,6 +78,10 @@ protected:
   void changeEvent(QEvent *e) override;
   bool eventFilter(QObject *obj, QEvent *event) override;
 
+Q_SIGNALS:
+  //! A computer reported its displays (they are cached in its settings)
+  void computerMonitorsChanged(const QString &computerName);
+
 private:
   /**
    * @brief updateText Update all text not in the UI
@@ -120,6 +124,7 @@ private:
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
   void handlePeerFingerprint(const QString &fingerprint);
   void handleMissingKeyboardLayouts(const QString &layouts);
+  void handleComputerMonitors(const QString &computerName, const QString &monitors);
   void closeEvent(QCloseEvent *event) override;
   bool maybeHideToTray();
   void secureSocket(bool secureSocket);

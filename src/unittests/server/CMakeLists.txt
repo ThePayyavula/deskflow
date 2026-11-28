@@ -36,3 +36,11 @@ create_test(
   SOURCE ClientProxyTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/server"
 )
+
+create_test(
+  NAME DisplayArrangementTests
+  DEPENDS server
+  LIBS base arch app ${extra_libs}
+  SOURCE DisplayArrangementTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/server"
+)

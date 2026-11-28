@@ -559,11 +559,12 @@ bool EiComputer::isPrimary() const
 
 void EiComputer::updateShape()
 {
-  std::uint32_t newW = 1;
-  std::uint32_t newH = 1;
   std::uint32_t newX = std::numeric_limits<uint32_t>::max();
   std::uint32_t newY = std::numeric_limits<uint32_t>::max();
+  std::uint32_t maxRight = 0;
+  std::uint32_t maxBottom = 0;
   bool foundRegion = false;
+  deskflow::MonitorList monitors;
   for (auto it = m_eiDevices.begin(); it != m_eiDevices.end(); it++) {
     auto idx = 0;
     struct ei_region *r;
@@ -571,8 +572,12 @@ void EiComputer::updateShape()
       foundRegion = true;
       newX = std::min(ei_region_get_x(r), newX);
       newY = std::min(ei_region_get_y(r), newY);
-      newW = std::max(ei_region_get_x(r) + ei_region_get_width(r), newW);
-      newH = std::max(ei_region_get_y(r) + ei_region_get_height(r), newH);
+      maxRight = std::max(ei_region_get_x(r) + ei_region_get_width(r), maxRight);
+      maxBottom = std::max(ei_region_get_y(r) + ei_region_get_height(r), maxBottom);
+      monitors.push_back(
+          {static_cast<int32_t>(ei_region_get_x(r)), static_cast<int32_t>(ei_region_get_y(r)),
+           static_cast<int32_t>(ei_region_get_width(r)), static_cast<int32_t>(ei_region_get_height(r)), false}
+      );
     }
   }
 
@@ -581,9 +586,15 @@ void EiComputer::updateShape()
     return;
   }
 
+  // the shape is the bounding box of the regions, so its size is measured from its origin
+  const std::uint32_t newW = std::max<std::uint32_t>(maxRight - newX, 1);
+  const std::uint32_t newH = std::max<std::uint32_t>(maxBottom - newY, 1);
+  const bool monitorsChanged = deskflow::normalizeMonitors(monitors) != getMonitors();
+  setMonitors(std::move(monitors));
+
   LOG_DEBUG("logical output size: %dx%d@%d.%d", newW, newH, newX, newY);
 
-  const bool changed = newX != m_x || newY != m_y || newW != m_w || newH != m_h;
+  const bool changed = monitorsChanged || newX != m_x || newY != m_y || newW != m_w || newH != m_h;
 
   if (!m_isShapeInitialized) {
     m_cursorX = newX + newW / 2;

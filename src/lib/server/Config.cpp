@@ -9,6 +9,7 @@
 #include "server/Config.h"
 
 #include "base/IEventQueue.h"
+#include "base/Log.h"
 #include "common/KeyboardModifier.h"
 #include "deskflow/KeyMap.h"
 #include "deskflow/KeyTypes.h"
@@ -51,6 +52,20 @@ bool Config::addComputer(const std::string &name)
   const auto aliases = Settings::value(Settings::Computer::Aliases.arg(computer)).toStringList();
   for (const auto &alias : aliases)
     m_nameToCanonicalName.try_emplace(alias.toStdString(), name);
+
+  if (const auto position = Settings::value(Settings::Computer::DisplayPosition.arg(computer)).toString();
+      !position.isEmpty()) {
+    const auto parts = position.split(',');
+    bool okX = false;
+    bool okY = false;
+    const int x = parts.size() == 2 ? parts[0].toInt(&okX) : 0;
+    const int y = parts.size() == 2 ? parts[1].toInt(&okY) : 0;
+    if (okX && okY) {
+      setDisplayPosition(name, x, y);
+    } else {
+      LOG_WARN("ignoring invalid display position \"%s\" for \"%s\"", qPrintable(position), name.c_str());
+    }
+  }
 
   addOption(
       name, kOptionHalfDuplexCapsLock, Settings::value(Settings::Computer::HalfDuplexCapsLock.arg(computer)).toBool()
@@ -188,6 +203,19 @@ bool Config::disconnect(const std::string &srcName, Direction srcSide, float pos
   index->second.remove(srcSide, position);
 
   return true;
+}
+
+std::optional<std::pair<int32_t, int32_t>> Config::getDisplayPosition(const std::string &name) const
+{
+  if (const auto it = m_displayPositions.find(getCanonicalName(name)); it != m_displayPositions.end()) {
+    return it->second;
+  }
+  return std::nullopt;
+}
+
+void Config::setDisplayPosition(const std::string &name, int32_t x, int32_t y)
+{
+  m_displayPositions[name] = {x, y};
 }
 
 void Config::setDeskflowAddress(const NetworkAddress &addr)
@@ -397,6 +425,9 @@ bool Config::operator==(const Config &x) const
   if (m_deskflowAddress != x.m_deskflowAddress) {
     return false;
   }
+  if (m_useDisplayArrangement != x.m_useDisplayArrangement || m_displayPositions != x.m_displayPositions) {
+    return false;
+  }
   if (m_map.size() != x.m_map.size()) {
     return false;
   }
@@ -445,6 +476,7 @@ bool Config::operator==(const Config &x) const
 void Config::read(ConfigReadContext &context)
 {
   Config tmp(m_events);
+  tmp.setUseDisplayArrangement(Settings::value(Settings::Server::DisplayArrangement).toBool());
   const auto computers = Settings::knownComputers();
   for (const auto &computer : computers) {
     if (computer.isEmpty())

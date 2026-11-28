@@ -10,6 +10,8 @@
 
 #include "deskflow/IPlatformComputer.h"
 
+#include <mutex>
+
 //! Base computer implementation
 /*!
 This computer implementation is the superclass of all other computer
@@ -27,6 +29,7 @@ public:
   bool getClipboard(ClipboardID id, IClipboard *) const override = 0;
   void getShape(int32_t &x, int32_t &y, int32_t &width, int32_t &height) const override = 0;
   void getCursorPos(int32_t &x, int32_t &y) const override = 0;
+  deskflow::MonitorList getMonitors() const override;
 
   // IPrimaryComputer overrides
   void reconfigure(uint32_t activeSides) override = 0;
@@ -101,6 +104,18 @@ protected:
    */
   static std::string sidesMaskToString(uint32_t sides);
 
+  //! Record the displays found by the platform
+  /*!
+  Subclasses call this whenever they recompute their shape. Until it is called,
+  or when it is given an empty list, getMonitors() reports the whole shape as a
+  single monitor. Safe to call from any thread.
+  */
+  void setMonitors(deskflow::MonitorList monitors);
+
   // Delta for a "click"
   static const auto s_scrollDelta = 120;
+
+private:
+  mutable std::mutex m_monitorsMutex;
+  deskflow::MonitorList m_monitors;
 };

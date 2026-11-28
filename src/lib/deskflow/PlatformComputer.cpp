@@ -106,3 +106,21 @@ std::string PlatformComputer::sidesMaskToString(uint32_t sides)
   }
   return sidesText;
 }
+
+deskflow::MonitorList PlatformComputer::getMonitors() const
+{
+  {
+    std::scoped_lock lock(m_monitorsMutex);
+    if (!m_monitors.empty()) {
+      return m_monitors;
+    }
+  }
+  return IPlatformComputer::getMonitors();
+}
+
+void PlatformComputer::setMonitors(deskflow::MonitorList monitors)
+{
+  monitors = deskflow::normalizeMonitors(std::move(monitors));
+  std::scoped_lock lock(m_monitorsMutex);
+  m_monitors = std::move(monitors);
+}

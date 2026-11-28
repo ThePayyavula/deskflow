@@ -45,7 +45,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -1161,6 +1161,28 @@ extern const char *const kMsgDSecureInputNotification;
  * @since Protocol version 1.8
  */
 extern const char *const kMsgDLanguageSynchronisation;
+
+/**
+ * @brief Monitor layout message
+ *
+ * **Message Code**: `"DMON"`
+ * **Direction**: Secondary → Primary
+ * **Format**: `"DMON%4I"`
+ * **Parameters**:
+ * - `$1`: Monitor data (array of 4-byte integers), five values per monitor:
+ *   x, y, width, height, flags. Coordinates are signed two's complement and use
+ *   the same space as kMsgDInfo. Flag bit 0 marks the primary monitor.
+ *
+ * Sent immediately before every kMsgDInfo so the primary always holds the
+ * secondary's current displays when it processes the shape. The primary uses
+ * it to switch at real monitor edges instead of the bounding box, to keep the
+ * cursor out of gaps between monitors of different sizes, and to place each
+ * monitor in the display arrangement. At most 64 monitors are accepted; a
+ * malformed list is ignored and the secondary is treated as one monitor.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDMonitors;
 
 /** @} */ // end of protocol_system group
 
