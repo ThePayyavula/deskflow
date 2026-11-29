@@ -38,9 +38,13 @@ These builds are not code signed, so the first launch needs one extra step:
 
 - **Windows:** if SmartScreen says "Windows protected your PC", click **More info > Run anyway**.
   You also need the [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
-- **Mac:** open the disk image, drag Deskflow to Applications, then right-click it and choose **Open**.
-  If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Deskflow.app` in Terminal and open it again.
-  Deskflow then asks for Accessibility permission in **System Settings > Privacy & Security > Accessibility**.
+- **Mac:** open the disk image and drag Deskflow to Applications, then open it once. When macOS says
+  *"Deskflow.app" Not Opened*, click **Done**, go to **System Settings > Privacy & Security**, and click
+  **Open Anyway** next to the Deskflow message. Alternatively, run
+  `xattr -dr com.apple.quarantine /Applications/Deskflow.app` in Terminal before opening it.
+  Deskflow then asks for Accessibility permission. If an older **Deskflow.app** is already listed in
+  **Privacy & Security > Accessibility**, remove it with **−** first, then turn the new one on.
+  Each new download needs this again, because unsigned builds are not recognized as the same app.
 
 This build replaces an installed official Deskflow, since both use the same app name.
 
