@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace deskflow {
@@ -105,5 +106,63 @@ std::string monitorsToString(const MonitorList &monitors);
  * @brief Parses monitorsToString() output; invalid entries are skipped.
  */
 MonitorList monitorsFromString(const std::string &text);
+
+/**
+ * @brief A display moved on the arrangement canvas away from where its OS places it.
+ *
+ * The display is identified by its rectangle in the computer's own coordinates,
+ * so the move follows it across reconnects and is dropped when the OS layout
+ * changes (the rectangle no longer matches). The offset is in canvas pixels,
+ * relative to the rest of the computer's displays.
+ */
+struct MonitorOffset
+{
+  int32_t x = 0;
+  int32_t y = 0;
+  int32_t w = 0;
+  int32_t h = 0;
+  int32_t dx = 0;
+  int32_t dy = 0;
+
+  [[nodiscard]] bool sameMonitor(const MonitorOffset &other) const
+  {
+    return x == other.x && y == other.y && w == other.w && h == other.h;
+  }
+
+  bool operator==(const MonitorOffset &) const = default;
+};
+
+using MonitorOffsets = std::vector<MonitorOffset>;
+
+/**
+ * @brief Upper bound on remembered display offsets per computer.
+ *
+ * Offsets of displays that are currently unplugged are kept, so this is
+ * larger than kMaxMonitors, but still bounded against a corrupt settings file.
+ */
+inline constexpr std::size_t kMaxMonitorOffsets = 256;
+
+/**
+ * @brief Text form for settings: "x,y,w,h,dx,dy;...". Zero offsets are left out.
+ */
+std::string monitorOffsetsToString(const MonitorOffsets &offsets);
+
+/**
+ * @brief Parses monitorOffsetsToString() output; invalid, zero and repeated entries are skipped.
+ */
+MonitorOffsets monitorOffsetsFromString(const std::string &text);
+
+/**
+ * @brief How far a monitor is moved from its OS position, or zero when it is not.
+ */
+std::pair<int32_t, int32_t> offsetFor(const MonitorOffsets &offsets, const Monitor &monitor);
+
+/**
+ * @brief Remember how far a monitor is moved; a zero offset forgets it.
+ *
+ * Offsets are kept sorted by monitor, as monitorOffsetsFromString() returns them,
+ * so two lists describing the same moves are equal.
+ */
+void setOffset(MonitorOffsets &offsets, const Monitor &monitor, int32_t dx, int32_t dy);
 
 } // namespace deskflow

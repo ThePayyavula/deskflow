@@ -16,18 +16,25 @@
 #include "dialogs/ActionDialog.h"
 #include "dialogs/ComputerSettingsDialog.h"
 #include "dialogs/HotkeyDialog.h"
-#include "gui/widgets/SettingsDialogButtonBox.h"
 #include "gui/widgets/DisplayArrangementView.h"
+#include "gui/widgets/SettingsDialogButtonBox.h"
 
 #include <QFileDialog>
 #include <QGuiApplication>
-#include <QScreen>
 #include <QMessageBox>
+#include <QScreen>
 
 using enum ComputerConfig::SwitchCorner;
 using deskflow::gui::ArrangedComputer;
 
 namespace {
+
+deskflow::MonitorOffsets savedMonitorOffsets(const QString &computerName)
+{
+  return deskflow::monitorOffsetsFromString(
+      Settings::value(Settings::Computer::DisplayMonitorOffsets.arg(computerName)).toString().toStdString()
+  );
+}
 
 // this machine's displays straight from Qt, for before the core has ever reported them
 QList<QRect> localScreens(int *primaryIndex)
@@ -60,9 +67,9 @@ ServerConfigDialog::ServerConfigDialog(QWidget *parent, ServerConfig &config)
   ui->setupUi(this);
   ui->tabWidget->setCurrentIndex(0);
   ui->lblDisplaysHelp->setText(
-      tr("Drag each computer to match where its screens sit on your desk. A computer's own displays keep the layout "
-         "its operating system gives them and move together. Displays snap to each other's edges; hold %1 to place "
-         "freely, or select one and use the arrow keys.")
+      tr("Drag each display to match where it sits on your desk; hold Shift to move all of a computer's displays "
+         "together. Displays snap to each other's edges; hold %1 to place freely, or select one and use the arrow "
+         "keys. Right-click a computer to restore its own display layout.")
           .arg(deskflow::platform::isMac() ? tr("Option") : tr("Alt"))
   );
   layout()->addWidget(m_buttonBox);
@@ -135,6 +142,10 @@ void ServerConfigDialog::save()
   for (const auto &arranged : ui->displayArrangementView->computers()) {
     Settings::setValue(
         Settings::Computer::DisplayPosition.arg(arranged.name), deskflow::gui::positionToText(arranged.position)
+    );
+    Settings::setValue(
+        Settings::Computer::DisplayMonitorOffsets.arg(arranged.name),
+        QString::fromStdString(deskflow::monitorOffsetsToString(arranged.monitorOffsets))
     );
   }
   // Write the computer list now too, or it keeps computers whose settings were just removed until the app quits.
@@ -693,15 +704,17 @@ void ServerConfigDialog::setButtonBoxEnabledButtons() const
   const bool writable = Settings::isWritable();
   m_buttonBox->enableSave(writable && (isGeneralConfigModified() || !(m_originalServerConfig == m_serverConfig)));
   m_buttonBox->enableReset(writable && (isGeneralConfigModified() || !(m_originalServerConfig == m_serverConfig)));
-  m_buttonBox->enableRestoreDefaults(writable && !isGeneralConfigDefault() && ui->tabWidget->currentWidget() == ui->tabAdvanced);
+  m_buttonBox->enableRestoreDefaults(
+      writable && !isGeneralConfigDefault() && ui->tabWidget->currentWidget() == ui->tabAdvanced
+  );
 }
 
 void ServerConfigDialog::loadDisplays()
 {
   // keep where computers already are on the canvas, then settings, then the grid
-  QMap<QString, QPoint> current;
+  QMap<QString, ArrangedComputer> current;
   for (const auto &arranged : ui->displayArrangementView->computers()) {
-    current.insert(arranged.name, arranged.position);
+    current.insert(arranged.name, arranged);
   }
 
   QList<ArrangedComputer> computers;
@@ -727,13 +740,15 @@ void ServerConfigDialog::loadDisplays()
 
     bool hasPosition = false;
     if (current.contains(arranged.name)) {
-      arranged.position = current.value(arranged.name);
+      arranged.position = current.value(arranged.name).position;
+      arranged.monitorOffsets = current.value(arranged.name).monitorOffsets;
       hasPosition = true;
     } else if (const auto saved = deskflow::gui::positionFromText(
                    Settings::value(Settings::Computer::DisplayPosition.arg(arranged.name)).toString()
                );
                saved.has_value()) {
       arranged.position = *saved;
+      arranged.monitorOffsets = savedMonitorOffsets(arranged.name);
       hasPosition = true;
     }
     computers.append(arranged);
@@ -814,6 +829,9 @@ bool ServerConfigDialog::isDisplayArrangementModified() const
     );
     // a computer never arranged only needs saving once the arrangement is in use
     if (!saved.has_value() ? m_useDisplayArrangement : *saved != arranged.position) {
+      return true;
+    }
+    if (savedMonitorOffsets(arranged.name) != arranged.monitorOffsets) {
       return true;
     }
   }

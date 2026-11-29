@@ -30,4 +30,13 @@ private Q_SLOTS:
   void neighbor_leftIntoNegativeCoordinates();
   void neighbor_ignoresComputersNotInCandidates();
   void neighbor_picksNearestOfSeveral();
+
+  // displays moved apart from their OS layout
+  void offsets_roundTripSortedAndSkipGarbage();
+  void offsets_setKeepsOrderAndForgetsZero();
+  void moved_onlyWhenMonitorsMoveApart();
+  void move_followsCanvasInsteadOfOs();
+  void move_unmovedMatchesOs();
+  void neighbor_crossesGapToOwnMovedMonitor();
+  void neighbor_entersMovedMonitorInOsCoordinates();
 };

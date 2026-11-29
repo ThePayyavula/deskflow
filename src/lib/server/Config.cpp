@@ -67,6 +67,13 @@ bool Config::addComputer(const std::string &name)
     }
   }
 
+  if (const auto offsets = deskflow::monitorOffsetsFromString(
+          Settings::value(Settings::Computer::DisplayMonitorOffsets.arg(computer)).toString().toStdString()
+      );
+      !offsets.empty()) {
+    setMonitorOffsets(name, offsets);
+  }
+
   addOption(
       name, kOptionHalfDuplexCapsLock, Settings::value(Settings::Computer::HalfDuplexCapsLock.arg(computer)).toBool()
   );
@@ -216,6 +223,23 @@ std::optional<std::pair<int32_t, int32_t>> Config::getDisplayPosition(const std:
 void Config::setDisplayPosition(const std::string &name, int32_t x, int32_t y)
 {
   m_displayPositions[name] = {x, y};
+}
+
+deskflow::MonitorOffsets Config::getMonitorOffsets(const std::string &name) const
+{
+  if (const auto it = m_monitorOffsets.find(getCanonicalName(name)); it != m_monitorOffsets.end()) {
+    return it->second;
+  }
+  return {};
+}
+
+void Config::setMonitorOffsets(const std::string &name, deskflow::MonitorOffsets offsets)
+{
+  if (offsets.empty()) {
+    m_monitorOffsets.erase(name);
+  } else {
+    m_monitorOffsets[name] = std::move(offsets);
+  }
 }
 
 void Config::setDeskflowAddress(const NetworkAddress &addr)
@@ -425,7 +449,8 @@ bool Config::operator==(const Config &x) const
   if (m_deskflowAddress != x.m_deskflowAddress) {
     return false;
   }
-  if (m_useDisplayArrangement != x.m_useDisplayArrangement || m_displayPositions != x.m_displayPositions) {
+  if (m_useDisplayArrangement != x.m_useDisplayArrangement || m_displayPositions != x.m_displayPositions ||
+      m_monitorOffsets != x.m_monitorOffsets) {
     return false;
   }
   if (m_map.size() != x.m_map.size()) {

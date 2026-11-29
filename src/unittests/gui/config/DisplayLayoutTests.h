@@ -17,4 +17,9 @@ private Q_SLOTS:
   void resolve_pushesOutOfOverlap();
   void resolve_clearsSeveralComputers();
   void grid_placesComputersSideBySide();
+  void monitorOffset_movesOneDisplay();
+  void monitorOffset_resetKeepsComputerInPlace();
+  void snapMonitor_pullsAgainstOwnSibling();
+  void resolveMonitor_pushesOutOfSibling();
+  void grid_usesMovedLayout();
 };

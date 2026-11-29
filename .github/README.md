@@ -33,6 +33,9 @@ you drag them to match your desk, and the cursor moves screen to screen across c
 Portable Windows zips and checksums are on the [release page](https://github.com/ThePayyavula/deskflow/releases/tag/display-arrangement).
 Install it on **every** computer you want to share with, then on the server open
 **Configure Server > Displays** and turn on *Move between computers using the display arrangement*.
+Drag each display to where it sits on your desk, even a laptop's own screens apart from each other;
+hold Shift to move all of a computer's displays together, and right-click a computer to restore its
+own layout.
 
 These builds are not code signed, so the first launch needs one extra step:
 

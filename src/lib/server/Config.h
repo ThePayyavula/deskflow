@@ -10,6 +10,7 @@
 
 #include "base/BaseException.h"
 #include "base/String.h"
+#include "common/MonitorTypes.h"
 #include "deskflow/IPlatformComputer.h"
 #include "deskflow/OptionTypes.h"
 #include "net/NetworkAddress.h"
@@ -379,6 +380,12 @@ public:
   //! Set a computer's position on the display arrangement canvas
   void setDisplayPosition(const std::string &name, int32_t x, int32_t y);
 
+  //! Get how far a computer's displays are moved from where its OS places them
+  deskflow::MonitorOffsets getMonitorOffsets(const std::string &name) const;
+
+  //! Set how far a computer's displays are moved from where its OS places them
+  void setMonitorOffsets(const std::string &name, deskflow::MonitorOffsets offsets);
+
   //! Turn the display arrangement on or off
   void setUseDisplayArrangement(bool use)
   {
@@ -445,6 +452,7 @@ private:
   bool m_hasLockToComputerAction = false;
   bool m_useDisplayArrangement = false;
   std::map<std::string, std::pair<int32_t, int32_t>, deskflow::string::CaselessCmp> m_displayPositions;
+  std::map<std::string, deskflow::MonitorOffsets, deskflow::string::CaselessCmp> m_monitorOffsets;
   IEventQueue *m_events;
 };
 

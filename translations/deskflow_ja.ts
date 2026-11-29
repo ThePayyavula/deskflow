@@ -377,6 +377,11 @@ p, li { white-space: pre-wrap; }
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Restore %1&apos;s display layout</source>
+        <extracomment>puts a computer&apos;s displays back where its operating system has them relative to each other</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1
 Displays are shown once this computer connects.</source>
         <translation type="unfinished"></translation>
@@ -1145,7 +1150,7 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>設定ファイルのパス</translation>
     </message>
     <message>
-        <source>Drag each computer to match where its screens sit on your desk. A computer&apos;s own displays keep the layout its operating system gives them and move together. Displays snap to each other&apos;s edges; hold %1 to place freely, or select one and use the arrow keys.</source>
+        <source>Drag each display to match where it sits on your desk; hold Shift to move all of a computer&apos;s displays together. Displays snap to each other&apos;s edges; hold %1 to place freely, or select one and use the arrow keys. Right-click a computer to restore its own display layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

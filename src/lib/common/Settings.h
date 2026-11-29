@@ -129,6 +129,7 @@ public:
   {
     inline static const auto Aliases = QStringLiteral("computer_%1/aliases");
     inline static const auto DisplayPosition = QStringLiteral("computer_%1/displayPosition");
+    inline static const auto DisplayMonitorOffsets = QStringLiteral("computer_%1/displayMonitorOffsets");
     inline static const auto Monitors = QStringLiteral("computer_%1/monitors");
     inline static const auto Name = QStringLiteral("computer_%1/name");
     inline static const auto HalfDuplexCapsLock = QStringLiteral("computer_%1/halfDuplexCapsLock");

@@ -13,13 +13,16 @@
 /**
  * @brief Canvas showing every computer's displays, dragged to match the desk.
  *
- * Each computer's monitors keep the layout its OS gives them and move as one
- * group. Groups snap against each other's edges and are pushed apart if dropped
- * on top of one another. Arrow keys nudge the selected computer.
+ * Dragging a display moves just that display; holding Shift moves all of its
+ * computer's displays together. Displays snap against each other's edges and
+ * are pushed apart if dropped on top of one another. Arrow keys nudge the
+ * selected display, or with Ctrl (Command on macOS) its whole computer. The
+ * context menu puts a computer's displays back the way its OS has them.
  */
 class DisplayArrangementView : public QWidget
 {
   Q_OBJECT
+  friend class DisplayArrangementViewTests;
 
 public:
   explicit DisplayArrangementView(QWidget *parent = nullptr);
@@ -49,6 +52,7 @@ protected:
   void mouseMoveEvent(QMouseEvent *event) override;
   void mouseReleaseEvent(QMouseEvent *event) override;
   void keyPressEvent(QKeyEvent *event) override;
+  void contextMenuEvent(QContextMenuEvent *event) override;
   void changeEvent(QEvent *event) override;
   bool event(QEvent *event) override;
 
@@ -63,17 +67,26 @@ private:
   [[nodiscard]] QRectF toView(const QRect &canvasRect) const;
   [[nodiscard]] HitResult hitTest(const QPointF &viewPos) const;
   [[nodiscard]] QColor colorFor(int index) const;
+  //! Does a drag or nudge move the whole selected computer, rather than the selected display?
+  [[nodiscard]] bool movesWholeComputer(Qt::KeyboardModifiers modifiers, Qt::KeyboardModifier wholeModifier) const;
   void moveSelected(QPoint position, bool snap);
+  void moveSelectedMonitor(QPoint offset, bool snap);
   void finishMove();
+  void restoreLayout(int computer);
 
   QList<deskflow::gui::ArrangedComputer> m_computers;
   int m_selected = -1;
+  // the selected display of the selected computer, or -1
+  int m_selectedMonitor = -1;
 
   // canvas to view transform: view = canvas * m_scale + m_offset
   double m_scale = 0.05;
   QPointF m_offset;
 
   bool m_dragging = false;
+  // what the drag or last nudge moves: the whole computer, or only the selected display
+  bool m_movingComputer = true;
   QPointF m_dragStartView;
+  // the computer's position, or the display's offset, when the drag started
   QPoint m_dragStartPosition;
 };

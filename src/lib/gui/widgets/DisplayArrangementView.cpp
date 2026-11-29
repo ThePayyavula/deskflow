@@ -6,8 +6,10 @@
 
 #include "DisplayArrangementView.h"
 
+#include <QContextMenuEvent>
 #include <QHelpEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -47,6 +49,29 @@ QString compactResolutionText(const QRect &m)
   return DisplayArrangementView::tr("%1×%2").arg(m.width()).arg(m.height());
 }
 
+// does the display share an edge with another of the same computer's displays?
+bool touchesSibling(const QList<QRect> &monitors, int index)
+{
+  const auto &a = monitors[index];
+  const auto spansMeet = [](int a0, int a1, int b0, int b1) { return a0 < b1 && b0 < a1; };
+  for (int i = 0; i < monitors.size(); ++i) {
+    if (i == index) {
+      continue;
+    }
+    const auto &b = monitors[i];
+    const int aRight = a.x() + a.width();
+    const int aBottom = a.y() + a.height();
+    const int bRight = b.x() + b.width();
+    const int bBottom = b.y() + b.height();
+    const bool sideBySide = (aRight == b.x() || bRight == a.x()) && spansMeet(a.y(), aBottom, b.y(), bBottom);
+    const bool stacked = (aBottom == b.y() || bBottom == a.y()) && spansMeet(a.x(), aRight, b.x(), bRight);
+    if (sideBySide || stacked) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 DisplayArrangementView::DisplayArrangementView(QWidget *parent) : QWidget(parent)
@@ -78,6 +103,9 @@ void DisplayArrangementView::setComputers(const QList<ArrangedComputer> &compute
       m_selected = i;
     }
   }
+  if (m_selected < 0 || m_selectedMonitor >= m_computers[m_selected].monitors.size()) {
+    m_selectedMonitor = -1;
+  }
   m_dragging = false;
   fitToView();
   update();
@@ -85,7 +113,8 @@ void DisplayArrangementView::setComputers(const QList<ArrangedComputer> &compute
 
 void DisplayArrangementView::updateMonitors(const QString &name, const QList<QRect> &monitors, int primaryIndex)
 {
-  for (auto &computer : m_computers) {
+  for (int i = 0; i < m_computers.size(); ++i) {
+    auto &computer = m_computers[i];
     if (computer.name != name || monitors.isEmpty()) {
       continue;
     }
@@ -95,6 +124,9 @@ void DisplayArrangementView::updateMonitors(const QString &name, const QList<QRe
     computer.monitors = monitors;
     computer.primaryIndex = primaryIndex;
     computer.hasMonitorInfo = true;
+    if (i == m_selected && m_selectedMonitor >= monitors.size()) {
+      m_selectedMonitor = -1;
+    }
     if (!m_dragging) {
       fitToView();
     }
@@ -239,7 +271,9 @@ void DisplayArrangementView::paintEvent(QPaintEvent *)
         pen.setStyle(Qt::DashLine);
       }
       if (selected) {
-        pen = QPen(pal.color(QPalette::Highlight), 2.2);
+        // the selected display stands out; the rest of its computer is outlined more lightly
+        const bool selectedMonitor = (m_selectedMonitor < 0 || m == m_selectedMonitor);
+        pen = QPen(pal.color(QPalette::Highlight), selectedMonitor ? 2.2 : 1.2);
       }
       painter.setPen(pen);
       painter.setBrush(body);
@@ -267,15 +301,21 @@ void DisplayArrangementView::paintEvent(QPaintEvent *)
         int priority; // higher is dropped first
       };
       QList<Line> lines;
+      // a display moved away from the rest of its computer is named too, so it is clear whose it is
+      const bool detached = (m != labelIndex && !touchesSibling(monitors, m));
       if (m == labelIndex) {
         lines.append({{computer.name}, &nameFont, 0});
         if (computer.isServer) {
           lines.append({{tr("This computer"), tr("This PC")}, &detailFont, 2});
         }
+      } else if (detached) {
+        lines.append({{computer.name}, &nameFont, 1});
       }
       if (computer.hasMonitorInfo) {
         lines.append(
-            {{resolutionText(computer.monitors[m]), compactResolutionText(computer.monitors[m])}, &detailFont, 1}
+            {{resolutionText(computer.monitors[m]), compactResolutionText(computer.monitors[m])},
+             &detailFont,
+             detached ? 2 : 1}
         );
       } else {
         lines.append({{tr("Not connected yet"), tr("Not connected"), tr("Offline")}, &detailFont, 1});
@@ -347,16 +387,19 @@ void DisplayArrangementView::changeEvent(QEvent *event)
 
 void DisplayArrangementView::mousePressEvent(QMouseEvent *event)
 {
-  if (event->button() != Qt::LeftButton) {
+  if (event->button() != Qt::LeftButton && event->button() != Qt::RightButton) {
     QWidget::mousePressEvent(event);
     return;
   }
   const auto hit = hitTest(event->position());
   m_selected = hit.computer;
-  if (m_selected >= 0) {
+  m_selectedMonitor = hit.monitor;
+  if (m_selected >= 0 && event->button() == Qt::LeftButton) {
     m_dragging = true;
+    m_movingComputer = movesWholeComputer(event->modifiers(), Qt::ShiftModifier);
     m_dragStartView = event->position();
-    m_dragStartPosition = m_computers[m_selected].position;
+    m_dragStartPosition =
+        m_movingComputer ? m_computers[m_selected].position : m_computers[m_selected].monitorOffset(m_selectedMonitor);
     setCursor(Qt::ClosedHandCursor);
   }
   update();
@@ -371,7 +414,12 @@ void DisplayArrangementView::mouseMoveEvent(QMouseEvent *event)
   const QPointF delta = (event->position() - m_dragStartView) / m_scale;
   const QPoint proposed = m_dragStartPosition + QPoint(qRound(delta.x()), qRound(delta.y()));
   // holding Alt places freely, without snapping
-  moveSelected(proposed, !(event->modifiers() & Qt::AltModifier));
+  const bool snap = !(event->modifiers() & Qt::AltModifier);
+  if (m_movingComputer) {
+    moveSelected(proposed, snap);
+  } else {
+    moveSelectedMonitor(proposed, snap);
+  }
 }
 
 void DisplayArrangementView::mouseReleaseEvent(QMouseEvent *event)
@@ -397,9 +445,14 @@ void DisplayArrangementView::keyPressEvent(QKeyEvent *event)
     return;
   }
 
-  // space or enter cycles the selection, so the canvas works without a mouse
+  // space or enter steps through every display in turn, so the canvas works without a mouse
   if (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-    m_selected = (m_selected + 1) % static_cast<int>(m_computers.size());
+    if (m_selected >= 0 && m_selectedMonitor + 1 < m_computers[m_selected].monitors.size()) {
+      ++m_selectedMonitor;
+    } else {
+      m_selected = (m_selected + 1) % static_cast<int>(m_computers.size());
+      m_selectedMonitor = 0;
+    }
     update();
     return;
   }
@@ -425,9 +478,35 @@ void DisplayArrangementView::keyPressEvent(QKeyEvent *event)
   }
   if (m_selected < 0) {
     m_selected = 0;
+    m_selectedMonitor = 0;
   }
-  moveSelected(m_computers[m_selected].position + delta, false);
+  m_movingComputer = movesWholeComputer(event->modifiers(), Qt::ControlModifier);
+  if (m_movingComputer) {
+    moveSelected(m_computers[m_selected].position + delta, false);
+  } else {
+    moveSelectedMonitor(m_computers[m_selected].monitorOffset(m_selectedMonitor) + delta, false);
+  }
   finishMove();
+}
+
+void DisplayArrangementView::contextMenuEvent(QContextMenuEvent *event)
+{
+  const int computer = event->reason() == QContextMenuEvent::Mouse ? hitTest(event->pos()).computer : m_selected;
+  if (computer < 0 || !m_computers[computer].hasMovedMonitors()) {
+    QWidget::contextMenuEvent(event);
+    return;
+  }
+  QMenu menu(this);
+  const auto *restore = menu.addAction(
+      //: puts a computer's displays back where its operating system has them relative to each other
+      tr("Restore %1's display layout").arg(m_computers[computer].name)
+  );
+  const QPoint at = event->reason() == QContextMenuEvent::Mouse
+                        ? event->globalPos()
+                        : mapToGlobal(toView(m_computers[computer].canvasMonitors().first()).center().toPoint());
+  if (menu.exec(at) == restore) {
+    restoreLayout(computer);
+  }
 }
 
 bool DisplayArrangementView::event(QEvent *event)
@@ -461,6 +540,16 @@ bool DisplayArrangementView::event(QEvent *event)
   return QWidget::event(event);
 }
 
+bool DisplayArrangementView::movesWholeComputer(
+    Qt::KeyboardModifiers modifiers, Qt::KeyboardModifier wholeModifier
+) const
+{
+  // a computer with one display, or one that has not reported its displays, has nothing to move apart
+  const auto &computer = m_computers[m_selected];
+  return (modifiers & wholeModifier) || m_selectedMonitor < 0 || computer.monitors.size() < 2 ||
+         !computer.hasMonitorInfo;
+}
+
 void DisplayArrangementView::moveSelected(QPoint position, bool snap)
 {
   if (m_selected < 0) {
@@ -474,13 +563,43 @@ void DisplayArrangementView::moveSelected(QPoint position, bool snap)
   update();
 }
 
+void DisplayArrangementView::moveSelectedMonitor(QPoint offset, bool snap)
+{
+  if (m_selected < 0 || m_selectedMonitor < 0) {
+    return;
+  }
+  if (snap) {
+    const int threshold = std::max(1, static_cast<int>(std::lround(kSnapDistance / m_scale)));
+    offset = snapMonitorOffset(m_computers, m_selected, m_selectedMonitor, offset, threshold);
+  }
+  m_computers[m_selected].setMonitorOffset(m_selectedMonitor, offset);
+  update();
+}
+
 void DisplayArrangementView::finishMove()
 {
   if (m_selected < 0) {
     return;
   }
   auto &computer = m_computers[m_selected];
-  computer.position = resolveOverlap(m_computers, m_selected, computer.position);
+  if (m_movingComputer || m_selectedMonitor < 0) {
+    computer.position = resolveOverlap(m_computers, m_selected, computer.position);
+  } else {
+    computer.setMonitorOffset(
+        m_selectedMonitor,
+        resolveMonitorOverlap(m_computers, m_selected, m_selectedMonitor, computer.monitorOffset(m_selectedMonitor))
+    );
+  }
+  fitToView();
+  update();
+  Q_EMIT arrangementChanged();
+}
+
+void DisplayArrangementView::restoreLayout(int index)
+{
+  auto &computer = m_computers[index];
+  computer.resetMonitorOffsets();
+  computer.position = resolveOverlap(m_computers, index, computer.position);
   fitToView();
   update();
   Q_EMIT arrangementChanged();

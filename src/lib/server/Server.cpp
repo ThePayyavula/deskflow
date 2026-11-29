@@ -346,10 +346,15 @@ uint32_t Server::getActivePrimarySides() const
       m_config->getDisplayPosition(getName(m_primaryClient)).has_value()) {
     // any outer monitor edge can lead somewhere, and which ones do changes as
     // clients come and go, so watch every side and let the arrangement decide
+    // the same goes for the server's own monitors when they are moved on the canvas
+    const auto allSides = static_cast<int>(LeftMask) | static_cast<int>(RightMask) | static_cast<int>(TopMask) |
+                          static_cast<int>(BottomMask);
+    if (m_arrangement.hasMovedMonitors(getName(m_primaryClient))) {
+      return allSides;
+    }
     for (auto it = m_config->begin(); it != m_config->end(); ++it) {
       if (*it != getName(m_primaryClient) && m_config->getDisplayPosition(*it).has_value()) {
-        return static_cast<int>(LeftMask) | static_cast<int>(RightMask) | static_cast<int>(TopMask) |
-               static_cast<int>(BottomMask);
+        return allSides;
       }
     }
     return sides;
@@ -1344,9 +1349,8 @@ void Server::handleSwitchInDirectionEvent(const Event &event)
 
   if (isArranged(m_active)) {
     // step to the next monitor in that direction, which may be another of this computer's
-    const auto target = m_arrangement.findNeighbor(
-        getName(m_active), info->m_direction, m_x, m_y, arrangementCandidates(m_active), true
-    );
+    const auto target =
+        m_arrangement.findNeighbor(getName(m_active), info->m_direction, m_x, m_y, arrangementCandidates());
     const auto client = target.has_value() ? m_clients.find(target->computer) : m_clients.end();
     if (client == m_clients.end()) {
       LOG_VERBOSE("no monitor %s", Config::dirName(info->m_direction));
@@ -1668,7 +1672,7 @@ bool Server::onMouseMovePrimary(int32_t x, int32_t y)
   m_y = y;
 
   if (isArranged(m_active)) {
-    return onMouseMovePrimaryArranged(x, y);
+    return onMouseMovePrimaryArranged(x, y, x - m_xDelta, y - m_yDelta);
   }
 
   // get computer shape
@@ -1923,9 +1927,22 @@ void Server::onMouseMoveSecondary(int32_t dx, int32_t dy)
   }
 }
 
-bool Server::onMouseMovePrimaryArranged(int32_t x, int32_t y)
+bool Server::onMouseMovePrimaryArranged(int32_t x, int32_t y, int32_t xOld, int32_t yOld)
 {
   const auto monitors = m_active->getMonitors();
+  const auto name = getName(m_active);
+
+  // the OS moves the cursor between our own monitors following its own layout. when they
+  // sit differently on the canvas, put the cursor where the canvas says the move goes.
+  if (m_arrangement.hasMovedMonitors(name)) {
+    deskflow::clampToMonitors(monitors, xOld, yOld);
+    const int from = deskflow::monitorIndexAt(monitors, xOld, yOld);
+    const int to = deskflow::monitorIndexAt(monitors, x, y);
+    if (from >= 0 && to >= 0 && from != to) {
+      return followCanvas(x, y, xOld, yOld);
+    }
+  }
+
   int32_t xc = x;
   int32_t yc = y;
   deskflow::clampToMonitors(monitors, xc, yc);
@@ -1937,109 +1954,134 @@ bool Server::onMouseMovePrimaryArranged(int32_t x, int32_t y)
   const auto &monitor = monitors[index];
   const int32_t zoneSize = getJumpZoneSize(m_active);
 
-  // only outer edges count: a seam between two of our own monitors is crossed by the
-  // OS, while the exposed side of a taller or offset monitor can lead somewhere even
-  // though it is not on the bounding box. a corner can lead both ways, so try both.
+  // a corner can lead both ways, so try both
   using enum Direction;
   auto dirh = NoDirection;
   auto dirv = NoDirection;
-  if (x < monitor.x + zoneSize && DisplayArrangement::isOuterEdge(monitors, index, Left, xc, yc)) {
+  if (x < monitor.x + zoneSize) {
     dirh = Left;
-  } else if (x >= monitor.right() - zoneSize && DisplayArrangement::isOuterEdge(monitors, index, Right, xc, yc)) {
+  } else if (x >= monitor.right() - zoneSize) {
     dirh = Right;
   }
-  if (y < monitor.y + zoneSize && DisplayArrangement::isOuterEdge(monitors, index, Top, xc, yc)) {
+  if (y < monitor.y + zoneSize) {
     dirv = Top;
-  } else if (y >= monitor.bottom() - zoneSize && DisplayArrangement::isOuterEdge(monitors, index, Bottom, xc, yc)) {
+  } else if (y >= monitor.bottom() - zoneSize) {
     dirv = Bottom;
   }
-  if (dirh == NoDirection && dirv == NoDirection) {
-    noSwitch(x, y);
-    return false;
-  }
 
-  const auto candidates = arrangementCandidates(m_active);
+  const auto candidates = arrangementCandidates();
+  bool atEdge = false;
   for (const auto dir : {dirh, dirv}) {
     if (dir == NoDirection) {
       continue;
     }
-    const auto target = m_arrangement.findNeighbor(getName(m_active), dir, xc, yc, candidates);
-    BaseClientProxy *newComputer = nullptr;
-    int32_t tx = xc;
-    int32_t ty = yc;
-    if (target.has_value()) {
-      newComputer = m_clients.at(target->computer);
-      tx = target->x;
-      ty = target->y;
+    // an outer edge is where the OS stops the cursor, so only we can take it further. across a
+    // seam between two of our monitors the OS carries on by itself, which followCanvas() corrects
+    // when the canvas disagrees, so a seam only matters here when another computer lies beyond it.
+    const bool outer = DisplayArrangement::isOuterEdge(monitors, index, dir, xc, yc);
+    const auto target = m_arrangement.findNeighbor(name, dir, xc, yc, candidates);
+    BaseClientProxy *newComputer = target.has_value() ? m_clients.at(target->computer) : nullptr;
+    if (newComputer == m_active) {
+      if (outer) {
+        LOG_VERBOSE("move to %s monitor %d at %d,%d", name.c_str(), target->monitor, target->x, target->y);
+        stopSwitch();
+        warpPrimary(target->x, target->y);
+        return true;
+      }
+      continue;
     }
+    if (!outer && newComputer == nullptr) {
+      continue;
+    }
+    atEdge = true;
+    const int32_t tx = target.has_value() ? target->x : xc;
+    const int32_t ty = target.has_value() ? target->y : yc;
     if (isSwitchOkay(newComputer, dir, tx, ty, xc, yc)) {
       switchComputer(newComputer, tx, ty, false);
       return true;
     }
   }
+  if (!atEdge) {
+    noSwitch(x, y);
+  }
   return false;
+}
+
+bool Server::followCanvas(int32_t x, int32_t y, int32_t xOld, int32_t yOld)
+{
+  const auto move = m_arrangement.move(getName(m_active), xOld, yOld, x - xOld, y - yOld);
+  if (!move.has_value()) {
+    return false;
+  }
+  int32_t tx = move->x;
+  int32_t ty = move->y;
+  if (move->leftMonitors() && leaveArranged(*move, tx, ty)) {
+    return true;
+  }
+  if (tx != x || ty != y) {
+    LOG_VERBOSE("follow the canvas from %d,%d to %d,%d instead of %d,%d", xOld, yOld, tx, ty, x, y);
+    warpPrimary(tx, ty);
+  }
+  return false;
+}
+
+bool Server::leaveArranged(const DisplayArrangement::Move &move, int32_t &x, int32_t &y)
+{
+  const auto candidates = arrangementCandidates();
+  for (const auto dir : {move.dirH, move.dirV}) {
+    if (dir == Direction::NoDirection) {
+      continue;
+    }
+    const auto target = m_arrangement.findNeighbor(getName(m_active), dir, move.x, move.y, candidates);
+    BaseClientProxy *newComputer = target.has_value() ? m_clients.at(target->computer) : nullptr;
+    if (newComputer == m_active) {
+      // across a gap to another of our own monitors
+      stopSwitch();
+      x = target->x;
+      y = target->y;
+      return false;
+    }
+    const int32_t tx = target.has_value() ? target->x : move.x;
+    const int32_t ty = target.has_value() ? target->y : move.y;
+    if (isSwitchOkay(newComputer, dir, tx, ty, move.x, move.y)) {
+      switchComputer(newComputer, tx, ty, false);
+      return true;
+    }
+  }
+
+  // nowhere to go: stay on the monitor, sliding along its edge
+  x = move.x;
+  y = move.y;
+  LOG_VERBOSE("clamp to monitors of \"%s\" at %d,%d", getName(m_active).c_str(), x, y);
+  return false;
+}
+
+void Server::warpPrimary(int32_t x, int32_t y)
+{
+  m_x = x;
+  m_y = y;
+  m_xDelta = 0;
+  m_yDelta = 0;
+  m_primaryClient->mouseMove(x, y);
 }
 
 void Server::onMouseMoveSecondaryArranged(int32_t dx, int32_t dy)
 {
-  const auto monitors = m_active->getMonitors();
-
   // the tracked position must be on a monitor: the client's OS would clamp a cursor
   // sent into a gap, and our idea of where it is would drift away from the truth
-  int32_t xOld = m_x;
-  int32_t yOld = m_y;
-  deskflow::clampToMonitors(monitors, xOld, yOld);
-  const int index = deskflow::monitorIndexAt(monitors, xOld, yOld);
-  if (index < 0) {
+  const auto move = m_arrangement.move(getName(m_active), m_x, m_y, dx, dy);
+  if (!move.has_value()) {
     return;
   }
-  const auto &monitor = monitors[index];
+  const int32_t xOld = m_x;
+  const int32_t yOld = m_y;
+  int32_t x = move->x;
+  int32_t y = move->y;
 
-  int32_t x = xOld + dx;
-  int32_t y = yOld + dy;
-
-  if (deskflow::monitorIndexAt(monitors, x, y) < 0) {
-    // left the monitor into space that is not ours; which edge did we go through?
-    using enum Direction;
-    auto dirh = NoDirection;
-    auto dirv = NoDirection;
-    if (x < monitor.x) {
-      dirh = Left;
-    } else if (x >= monitor.right()) {
-      dirh = Right;
+  if (move->leftMonitors()) {
+    if (leaveArranged(*move, x, y)) {
+      return;
     }
-    if (y < monitor.y) {
-      dirv = Top;
-    } else if (y >= monitor.bottom()) {
-      dirv = Bottom;
-    }
-
-    // the point on the edge we crossed
-    const int32_t xe = std::clamp(x, monitor.x, monitor.right() - 1);
-    const int32_t ye = std::clamp(y, monitor.y, monitor.bottom() - 1);
-    const auto candidates = arrangementCandidates(m_active);
-    for (const auto dir : {dirh, dirv}) {
-      if (dir == NoDirection || !DisplayArrangement::isOuterEdge(monitors, index, dir, xe, ye)) {
-        continue;
-      }
-      const auto target = m_arrangement.findNeighbor(getName(m_active), dir, xe, ye, candidates);
-      BaseClientProxy *newComputer = nullptr;
-      int32_t tx = xe;
-      int32_t ty = ye;
-      if (target.has_value()) {
-        newComputer = m_clients.at(target->computer);
-        tx = target->x;
-        ty = target->y;
-      }
-      if (isSwitchOkay(newComputer, dir, tx, ty, xe, ye)) {
-        switchComputer(newComputer, tx, ty, false);
-        return;
-      }
-    }
-
-    // nowhere to go: stay on the nearest monitor, sliding along the edge
-    deskflow::clampToMonitors(monitors, x, y);
-    LOG_VERBOSE("clamp to monitors of \"%s\" at %d,%d", getName(m_active).c_str(), x, y);
   } else if (m_switchComputer != nullptr) {
     // waiting to switch, but stop once the cursor backs away from the edge
     int32_t ax;
@@ -2087,7 +2129,9 @@ void Server::updateArrangement()
   }
   for (const auto &[name, client] : m_clients) {
     if (const auto position = m_config->getDisplayPosition(name); position.has_value()) {
-      m_arrangement.setComputer(name, position->first, position->second, client->getMonitors());
+      m_arrangement.setComputer(
+          name, position->first, position->second, client->getMonitors(), m_config->getMonitorOffsets(name)
+      );
     }
   }
 }
@@ -2097,11 +2141,11 @@ bool Server::isArranged(const BaseClientProxy *client) const
   return client != nullptr && m_config->useDisplayArrangement() && m_arrangement.contains(getName(client));
 }
 
-DisplayArrangement::Candidates Server::arrangementCandidates(const BaseClientProxy *source) const
+DisplayArrangement::Candidates Server::arrangementCandidates() const
 {
   DisplayArrangement::Candidates candidates;
   for (const auto &[name, client] : m_clients) {
-    if (client != source && m_arrangement.contains(name)) {
+    if (m_arrangement.contains(name)) {
       // entering the primary must land clear of its jump zone or it would bounce straight back
       candidates.try_emplace(name, getJumpZoneSize(client));
     }
@@ -2202,7 +2246,6 @@ bool Server::removeClient(BaseClientProxy *client)
   // remove from list
   m_clients.erase(getName(client));
   m_clientSet.erase(i);
-
 
   updateArrangement();
   return true;

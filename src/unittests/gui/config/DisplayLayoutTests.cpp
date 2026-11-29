@@ -23,6 +23,9 @@ ArrangedComputer computer(const QString &name, QList<QRect> monitors, QPoint pos
   return c;
 }
 
+// a laptop display with a larger external display its OS places on the right
+const QList<QRect> kLaptop = {{0, 0, 1920, 1080}, {1920, 0, 2560, 1440}};
+
 } // namespace
 
 void DisplayLayoutTests::monitorsFromText_keepsPrimary()
@@ -92,8 +95,7 @@ void DisplayLayoutTests::grid_placesComputersSideBySide()
 {
   // a two-display server with a smaller client to its right and a laptop below
   const QList<ArrangedComputer> computers = {
-      computer("mac", {{0, 0, 2560, 1440}, {2560, 0, 1920, 1080}}, {}, true),
-      computer("pc", {{0, 0, 1920, 1080}}, {}),
+      computer("mac", {{0, 0, 2560, 1440}, {2560, 0, 1920, 1080}}, {}, true), computer("pc", {{0, 0, 1920, 1080}}, {}),
       computer("laptop", {{0, 0, 1440, 900}}, {})
   };
   const auto positions = positionsFromGrid(computers, {{2, 1}, {3, 1}, {2, 2}});
@@ -105,3 +107,71 @@ void DisplayLayoutTests::grid_placesComputersSideBySide()
 }
 
 QTEST_MAIN(DisplayLayoutTests)
+
+void DisplayLayoutTests::monitorOffset_movesOneDisplay()
+{
+  auto laptop = computer("laptop", kLaptop, {100, 0});
+  QVERIFY(!laptop.hasMovedMonitors());
+
+  laptop.setMonitorOffset(1, {-4480, 0});
+  QVERIFY(laptop.hasMovedMonitors());
+  QCOMPARE(laptop.monitorOffset(1), QPoint(-4480, 0));
+  QCOMPARE(laptop.monitorOffset(0), QPoint());
+  QCOMPARE(laptop.canvasMonitors(), (QList<QRect>{{100, 0, 1920, 1080}, {-2460, 0, 2560, 1440}}));
+  QCOMPARE(laptop.localBounds(), QRect(-2560, 0, 4480, 1440));
+
+  // out of range is ignored rather than crashing
+  laptop.setMonitorOffset(5, {1, 1});
+  QCOMPARE(laptop.monitorOffset(5), QPoint());
+
+  // back where the OS has it, nothing is remembered
+  laptop.setMonitorOffset(1, {});
+  QVERIFY(laptop.monitorOffsets.empty());
+}
+
+void DisplayLayoutTests::monitorOffset_resetKeepsComputerInPlace()
+{
+  auto laptop = computer("laptop", kLaptop, {0, 0});
+  laptop.setMonitorOffset(0, {30, 40});
+  laptop.setMonitorOffset(1, {-4480, 0});
+  laptop.resetMonitorOffsets();
+  QVERIFY(laptop.monitorOffsets.empty());
+  // the first display stays put and the rest return around it
+  QCOMPARE(laptop.canvasMonitors().first(), QRect(30, 40, 1920, 1080));
+  QCOMPARE(laptop.canvasMonitors().last(), QRect(1950, 40, 2560, 1440));
+}
+
+void DisplayLayoutTests::snapMonitor_pullsAgainstOwnSibling()
+{
+  const QList<ArrangedComputer> computers = {computer("laptop", kLaptop, {0, 0})};
+  // dropped a little short of the laptop display's left edge, and a little low
+  const auto snapped = snapMonitorOffset(computers, 0, 1, {-4470, 15}, 40);
+  QCOMPARE(snapped, QPoint(-4480, 0));
+
+  // far away is left alone
+  QCOMPARE(snapMonitorOffset(computers, 0, 1, {-9000, 15}, 40), QPoint(-9000, 15));
+}
+
+void DisplayLayoutTests::resolveMonitor_pushesOutOfSibling()
+{
+  // a pc sits under the external display
+  const QList<ArrangedComputer> computers = {
+      computer("laptop", kLaptop, {0, 0}), computer("pc", {{0, 0, 1920, 1080}}, {1920, 1440})
+  };
+  // dropped mostly on top of the laptop display: pushed out the shortest way, which is to the right
+  QCOMPARE(resolveMonitorOverlap(computers, 0, 1, {-1000, 0}), QPoint(0, 0));
+  // dropped onto the pc below: pushed up clear of it
+  QCOMPARE(resolveMonitorOverlap(computers, 0, 1, {0, 100}), QPoint(0, 0));
+  // somewhere clear stays put
+  QCOMPARE(resolveMonitorOverlap(computers, 0, 1, {-4480, 0}), QPoint(-4480, 0));
+}
+
+void DisplayLayoutTests::grid_usesMovedLayout()
+{
+  auto laptop = computer("laptop", kLaptop, {}, true);
+  // the external display stacked under the laptop display makes the laptop narrower
+  laptop.setMonitorOffset(1, {-1920, 1080});
+  const QList<ArrangedComputer> computers = {laptop, computer("pc", {{0, 0, 1000, 1000}}, {})};
+  const auto positions = positionsFromGrid(computers, {{0, 0}, {1, 0}});
+  QCOMPARE(positions[1].x(), 2560);
+}

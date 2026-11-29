@@ -246,13 +246,26 @@ private:
   // true when edges of this client are switched by the display arrangement rather than links
   bool isArranged(const BaseClientProxy *) const;
 
-  // connected, arranged computers the cursor may enter from \p source, with their entry insets
-  deskflow::server::DisplayArrangement::Candidates arrangementCandidates(const BaseClientProxy *source) const;
+  // connected, arranged computers the cursor may enter, with their entry insets. the active
+  // computer is one of them, so the cursor can cross the canvas to another of its own monitors.
+  deskflow::server::DisplayArrangement::Candidates arrangementCandidates() const;
+
+  // the OS took the primary's cursor from (xOld, yOld) onto another of its monitors at (x, y):
+  // go where the canvas says that move leads instead. returns true when it switched computers.
+  bool followCanvas(int32_t x, int32_t y, int32_t xOld, int32_t yOld);
+
+  // a move left every monitor of the active computer: cross to another of its monitors or to
+  // another computer. returns true when it switched computers; otherwise x,y are where to go.
+  bool leaveArranged(const deskflow::server::DisplayArrangement::Move &move, int32_t &x, int32_t &y);
+
+  // put the primary's cursor somewhere else on the primary
+  void warpPrimary(int32_t x, int32_t y);
 
   // the rectangle edges and corners are measured against at (x, y): the monitor
   // under the point when arranged, otherwise the whole shape
-  void getEdgeBounds(const BaseClientProxy *, int32_t x, int32_t y, int32_t &ax, int32_t &ay, int32_t &aw, int32_t &ah)
-      const;
+  void getEdgeBounds(
+      const BaseClientProxy *, int32_t x, int32_t y, int32_t &ax, int32_t &ay, int32_t &aw, int32_t &ah
+  ) const;
 
   // tell the gui which monitors a computer has
   void sendMonitorsIpc(const BaseClientProxy *) const;
@@ -352,7 +365,7 @@ private:
   void onMouseUp(ButtonID);
   bool onMouseMovePrimary(int32_t x, int32_t y);
   void onMouseMoveSecondary(int32_t dx, int32_t dy);
-  bool onMouseMovePrimaryArranged(int32_t x, int32_t y);
+  bool onMouseMovePrimaryArranged(int32_t x, int32_t y, int32_t xOld, int32_t yOld);
   void onMouseMoveSecondaryArranged(int32_t dx, int32_t dy);
   void onMouseWheel(int32_t xDelta, int32_t yDelta);
 

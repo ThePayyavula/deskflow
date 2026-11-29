@@ -11,6 +11,7 @@
 #include <charconv>
 #include <limits>
 #include <sstream>
+#include <tuple>
 
 namespace deskflow {
 
@@ -24,6 +25,40 @@ bool parseInt(std::string_view text, int32_t &out)
   const auto *end = text.data() + text.size();
   const auto [ptr, ec] = std::from_chars(text.data(), end, out);
   return ec == std::errc() && ptr == end;
+}
+
+// splits "a,b,c" into exactly N integers
+template <std::size_t N> bool parseFields(std::string_view entry, std::array<int32_t, N> &fields)
+{
+  std::size_t count = 0;
+  for (;;) {
+    const auto comma = entry.find(',');
+    if (count == N || !parseInt(entry.substr(0, comma), fields[count])) {
+      return false;
+    }
+    ++count;
+    if (comma == std::string_view::npos) {
+      return count == N;
+    }
+    entry = entry.substr(comma + 1);
+  }
+}
+
+bool byMonitor(const MonitorOffset &a, const MonitorOffset &b)
+{
+  return std::tie(a.x, a.y, a.w, a.h) < std::tie(b.x, b.y, b.w, b.h);
+}
+
+// calls f on each ';' separated entry until it returns false
+template <typename F> void forEachEntry(std::string_view text, F f)
+{
+  while (!text.empty()) {
+    const auto end = text.find(';');
+    if (!f(text.substr(0, end))) {
+      return;
+    }
+    text = (end == std::string_view::npos) ? std::string_view() : text.substr(end + 1);
+  }
 }
 
 } // namespace
@@ -162,38 +197,72 @@ std::string monitorsToString(const MonitorList &monitors)
 MonitorList monitorsFromString(const std::string &text)
 {
   MonitorList monitors;
-  std::string_view rest(text);
-  while (!rest.empty() && monitors.size() < kMaxMonitors) {
-    const auto end = rest.find(';');
-    const auto entry = rest.substr(0, end);
-    rest = (end == std::string_view::npos) ? std::string_view() : rest.substr(end + 1);
-
+  forEachEntry(text, [&monitors](std::string_view entry) {
     std::array<int32_t, kFieldsPerMonitor> fields{};
-    std::size_t count = 0;
-    bool ok = true;
-    std::string_view fieldRest = entry;
-    for (;;) {
-      const auto comma = fieldRest.find(',');
-      if (count == fields.size() || !parseInt(fieldRest.substr(0, comma), fields[count])) {
-        ok = false;
-        break;
+    if (parseFields(entry, fields)) {
+      Monitor m{fields[0], fields[1], fields[2], fields[3], fields[4] != 0};
+      if (m.isValid()) {
+        monitors.push_back(m);
       }
-      ++count;
-      if (comma == std::string_view::npos) {
-        break;
-      }
-      fieldRest = fieldRest.substr(comma + 1);
     }
-    if (!ok || count != fields.size()) {
+    return monitors.size() < kMaxMonitors;
+  });
+  return normalizeMonitors(std::move(monitors));
+}
+
+std::string monitorOffsetsToString(const MonitorOffsets &offsets)
+{
+  std::ostringstream out;
+  bool first = true;
+  for (const auto &o : offsets) {
+    if (o.dx == 0 && o.dy == 0) {
       continue;
     }
+    if (!first) {
+      out << ';';
+    }
+    first = false;
+    out << o.x << ',' << o.y << ',' << o.w << ',' << o.h << ',' << o.dx << ',' << o.dy;
+  }
+  return out.str();
+}
 
-    Monitor m{fields[0], fields[1], fields[2], fields[3], fields[4] != 0};
-    if (m.isValid()) {
-      monitors.push_back(m);
+MonitorOffsets monitorOffsetsFromString(const std::string &text)
+{
+  MonitorOffsets offsets;
+  forEachEntry(text, [&offsets](std::string_view entry) {
+    std::array<int32_t, 6> fields{};
+    if (parseFields(entry, fields)) {
+      const MonitorOffset o{fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]};
+      const bool duplicate = std::ranges::any_of(offsets, [&o](const MonitorOffset &e) { return e.sameMonitor(o); });
+      if (o.w > 0 && o.h > 0 && (o.dx != 0 || o.dy != 0) && !duplicate) {
+        offsets.push_back(o);
+      }
+    }
+    return offsets.size() < kMaxMonitorOffsets;
+  });
+  std::ranges::sort(offsets, byMonitor);
+  return offsets;
+}
+
+std::pair<int32_t, int32_t> offsetFor(const MonitorOffsets &offsets, const Monitor &monitor)
+{
+  for (const auto &o : offsets) {
+    if (o.x == monitor.x && o.y == monitor.y && o.w == monitor.w && o.h == monitor.h) {
+      return {o.dx, o.dy};
     }
   }
-  return normalizeMonitors(std::move(monitors));
+  return {0, 0};
+}
+
+void setOffset(MonitorOffsets &offsets, const Monitor &monitor, int32_t dx, int32_t dy)
+{
+  const MonitorOffset updated{monitor.x, monitor.y, monitor.w, monitor.h, dx, dy};
+  std::erase_if(offsets, [&updated](const MonitorOffset &o) { return o.sameMonitor(updated); });
+  if (dx != 0 || dy != 0) {
+    // kept in order, so equal sets of offsets compare equal however they were made
+    offsets.insert(std::ranges::upper_bound(offsets, updated, byMonitor), updated);
+  }
 }
 
 } // namespace deskflow

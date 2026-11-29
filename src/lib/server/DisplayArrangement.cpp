@@ -65,15 +65,39 @@ void DisplayArrangement::clear()
 }
 
 void DisplayArrangement::setComputer(
-    const std::string &name, int32_t offsetX, int32_t offsetY, deskflow::MonitorList monitors
+    const std::string &name, int32_t offsetX, int32_t offsetY, deskflow::MonitorList monitors,
+    const deskflow::MonitorOffsets &monitorOffsets
 )
 {
-  m_computers[name] = Placement{offsetX, offsetY, std::move(monitors)};
+  Placement placement;
+  placement.canvas.reserve(monitors.size());
+  for (const auto &m : monitors) {
+    const auto [dx, dy] = deskflow::offsetFor(monitorOffsets, m);
+    placement.canvas.push_back(translated(m, offsetX + dx, offsetY + dy));
+  }
+  placement.monitors = std::move(monitors);
+  m_computers[name] = std::move(placement);
 }
 
 bool DisplayArrangement::contains(const std::string &name) const
 {
   return m_computers.contains(name);
+}
+
+bool DisplayArrangement::hasMovedMonitors(const std::string &name) const
+{
+  const auto it = m_computers.find(name);
+  if (it == m_computers.end()) {
+    return false;
+  }
+  const auto &p = it->second;
+  for (std::size_t i = 1; i < p.monitors.size(); ++i) {
+    const auto index = static_cast<int>(i);
+    if (p.dx(index) != p.dx(0) || p.dy(index) != p.dy(0)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool DisplayArrangement::isOuterEdge(
@@ -103,8 +127,65 @@ bool DisplayArrangement::isOuterEdge(
   return false;
 }
 
+std::optional<DisplayArrangement::Move>
+DisplayArrangement::move(const std::string &name, int32_t x, int32_t y, int32_t dx, int32_t dy) const
+{
+  const auto it = m_computers.find(name);
+  if (it == m_computers.end() || it->second.monitors.empty()) {
+    return std::nullopt;
+  }
+  const auto &p = it->second;
+
+  deskflow::clampToMonitors(p.monitors, x, y);
+  const int index = deskflow::monitorIndexAt(p.monitors, x, y);
+  if (index < 0) {
+    return std::nullopt;
+  }
+
+  // the moved point on the canvas; 64 bit so a huge jump cannot overflow
+  const int64_t cx = static_cast<int64_t>(x) + p.dx(index) + dx;
+  const int64_t cy = static_cast<int64_t>(y) + p.dy(index) + dy;
+
+  // still on the same monitor, or on another of ours, wherever the OS would have put it
+  auto onCanvas = [&p, cx, cy](int i) {
+    const auto &c = p.canvas[i];
+    return cx >= c.x && cx < c.right() && cy >= c.y && cy < c.bottom();
+  };
+  int landed = onCanvas(index) ? index : -1;
+  for (int i = 0; landed < 0 && i < static_cast<int>(p.canvas.size()); ++i) {
+    if (onCanvas(i)) {
+      landed = i;
+    }
+  }
+  if (landed >= 0) {
+    return Move{
+        static_cast<int32_t>(cx - p.dx(landed)), static_cast<int32_t>(cy - p.dy(landed)), landed,
+        Direction::NoDirection, Direction::NoDirection
+    };
+  }
+
+  // left every monitor: slide along the edge of the one we were on and say which way we went
+  const auto &c = p.canvas[index];
+  Move result;
+  result.monitor = index;
+  using enum Direction;
+  if (cx < c.x) {
+    result.dirH = Left;
+  } else if (cx >= c.right()) {
+    result.dirH = Right;
+  }
+  if (cy < c.y) {
+    result.dirV = Top;
+  } else if (cy >= c.bottom()) {
+    result.dirV = Bottom;
+  }
+  result.x = static_cast<int32_t>(std::clamp<int64_t>(cx, c.x, c.right() - 1) - p.dx(index));
+  result.y = static_cast<int32_t>(std::clamp<int64_t>(cy, c.y, c.bottom() - 1) - p.dy(index));
+  return result;
+}
+
 std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
-    const std::string &source, Direction dir, int32_t x, int32_t y, const Candidates &candidates, bool includeSource
+    const std::string &source, Direction dir, int32_t x, int32_t y, const Candidates &candidates
 ) const
 {
   const auto sourceIt = m_computers.find(source);
@@ -118,9 +199,9 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
   if (sourceIndex < 0) {
     return std::nullopt;
   }
-  const auto sourceMonitor = translated(src.monitors[sourceIndex], src.offsetX, src.offsetY);
-  const int32_t gx = x + src.offsetX;
-  const int32_t gy = y + src.offsetY;
+  const auto &sourceMonitor = src.canvas[sourceIndex];
+  const int32_t gx = x + src.dx(sourceIndex);
+  const int32_t gy = y + src.dy(sourceIndex);
   const bool horizontal = isHorizontal(dir);
 
   struct Hit
@@ -128,7 +209,6 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
     const std::string *computer = nullptr;
     const Placement *placement = nullptr;
     int index = -1;
-    deskflow::Monitor global;
   };
   std::optional<Hit> best;
   int64_t bestDistance = std::numeric_limits<int64_t>::max();
@@ -139,11 +219,11 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
       continue;
     }
 
-    for (int i = 0; i < static_cast<int>(placement.monitors.size()); ++i) {
+    for (int i = 0; i < static_cast<int>(placement.canvas.size()); ++i) {
       if (isSource && i == sourceIndex) {
         continue;
       }
-      const auto m = translated(placement.monitors[i], placement.offsetX, placement.offsetY);
+      const auto &m = placement.canvas[i];
 
       // must be level with the cursor, otherwise the straight path misses it
       const bool level = horizontal ? (gy >= m.y && gy < m.bottom()) : (gx >= m.x && gx < m.right());
@@ -155,7 +235,7 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
       // prefer the source's own monitors on a tie, they are physically in the way
       if (distance.has_value() && (*distance < bestDistance || (*distance == bestDistance && isSource))) {
         bestDistance = *distance;
-        best = Hit{&name, &placement, i, m};
+        best = Hit{&name, &placement, i};
       }
     }
   }
@@ -164,29 +244,29 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
     return std::nullopt;
   }
 
-  const bool hitSource = (best->placement == &src);
-  if (hitSource && !includeSource) {
-    // one of our own monitors is in the way; the OS moves the cursor there itself
+  // one of our own monitors is in the way, and we were not asked to go there
+  const auto inset = candidates.find(*best->computer);
+  if (inset == candidates.end()) {
     return std::nullopt;
   }
 
-  const auto &m = best->global;
-  const int32_t inset = hitSource ? 0 : std::max<int32_t>(candidates.at(*best->computer), 0);
+  const auto &m = best->placement->canvas[best->index];
+  const int32_t depth = std::max<int32_t>(inset->second, 0);
   int32_t tx = gx;
   int32_t ty = gy;
   using enum Direction;
   switch (dir) {
   case Left:
-    tx = m.right() - 1 - inset;
+    tx = m.right() - 1 - depth;
     break;
   case Right:
-    tx = m.x + inset;
+    tx = m.x + depth;
     break;
   case Top:
-    ty = m.bottom() - 1 - inset;
+    ty = m.bottom() - 1 - depth;
     break;
   case Bottom:
-    ty = m.y + inset;
+    ty = m.y + depth;
     break;
   case NoDirection:
     break;
@@ -194,7 +274,9 @@ std::optional<DisplayArrangement::Target> DisplayArrangement::findNeighbor(
   tx = std::clamp(tx, m.x, m.right() - 1);
   ty = std::clamp(ty, m.y, m.bottom() - 1);
 
-  return Target{*best->computer, tx - best->placement->offsetX, ty - best->placement->offsetY, best->index};
+  return Target{
+      *best->computer, tx - best->placement->dx(best->index), ty - best->placement->dy(best->index), best->index
+  };
 }
 
 } // namespace deskflow::server
