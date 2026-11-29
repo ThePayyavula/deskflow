@@ -8,8 +8,8 @@
 
 #pragma once
 
-#include "deskflow/ClipboardTypes.h"
 #include "common/MonitorTypes.h"
+#include "deskflow/ClipboardTypes.h"
 
 class IClipboard;
 

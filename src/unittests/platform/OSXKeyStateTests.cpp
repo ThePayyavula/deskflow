@@ -16,6 +16,12 @@
 #define A_CHAR_ID 0x00000061
 #define A_CHAR_BUTTON 001
 
+namespace {
+// faked keys reach the OS key state asynchronously, taking seconds on a busy machine, so wait for the
+// state rather than sleep a fixed time; the timeout is only spent when the key never arrives
+constexpr int kKeyStateTimeout = 10000;
+} // namespace
+
 void OSXKeyStateTests::initTestCase()
 {
   m_arch.init();
@@ -63,16 +69,16 @@ void OSXKeyStateTests::fakePollShift()
   keyState.updateKeyMap();
 
   keyState.fakeKeyDown(SHIFT_ID_L, 0, 1, "en");
-  QVERIFY(isKeyPressed(keyState, SHIFT_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(isKeyPressed(keyState, SHIFT_BUTTON), kKeyStateTimeout);
 
   keyState.fakeKeyUp(1);
-  QVERIFY(!isKeyPressed(keyState, SHIFT_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(!isKeyPressed(keyState, SHIFT_BUTTON), kKeyStateTimeout);
 
   keyState.fakeKeyDown(SHIFT_ID_R, 0, 2, "en");
-  QVERIFY(isKeyPressed(keyState, SHIFT_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(isKeyPressed(keyState, SHIFT_BUTTON), kKeyStateTimeout);
 
   keyState.fakeKeyUp(2);
-  QVERIFY(!isKeyPressed(keyState, SHIFT_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(!isKeyPressed(keyState, SHIFT_BUTTON), kKeyStateTimeout);
 }
 
 void OSXKeyStateTests::fakePollChar()
@@ -83,10 +89,10 @@ void OSXKeyStateTests::fakePollChar()
   keyState.updateKeyMap();
 
   keyState.fakeKeyDown(A_CHAR_ID, 0, 1, "en");
-  QVERIFY(isKeyPressed(keyState, A_CHAR_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(isKeyPressed(keyState, A_CHAR_BUTTON), kKeyStateTimeout);
 
   keyState.fakeKeyUp(1);
-  QVERIFY(!isKeyPressed(keyState, A_CHAR_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(!isKeyPressed(keyState, A_CHAR_BUTTON), kKeyStateTimeout);
 
   // HACK: delete the key in case it was typed into a text editor.
   // we should really set focus to an invisible window.
@@ -102,10 +108,10 @@ void OSXKeyStateTests::fakePollCharWithModifier()
   keyState.updateKeyMap();
 
   keyState.fakeKeyDown(A_CHAR_ID, KeyModifierShift, 1, "en");
-  QVERIFY(isKeyPressed(keyState, A_CHAR_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(isKeyPressed(keyState, A_CHAR_BUTTON), kKeyStateTimeout);
 
   keyState.fakeKeyUp(1);
-  QVERIFY(!isKeyPressed(keyState, A_CHAR_BUTTON));
+  QTRY_VERIFY_WITH_TIMEOUT(!isKeyPressed(keyState, A_CHAR_BUTTON), kKeyStateTimeout);
 
   // HACK: delete the key in case it was typed into a text editor.
   // we should really set focus to an invisible window.
@@ -115,9 +121,6 @@ void OSXKeyStateTests::fakePollCharWithModifier()
 
 bool OSXKeyStateTests::isKeyPressed(const OSXKeyState &keyState, KeyButton button)
 {
-  // HACK: allow os to realize key state changes.
-  Arch::sleep(.2);
-
   IKeyState::KeyButtonSet pressed;
   keyState.pollPressedKeys(pressed);
 
